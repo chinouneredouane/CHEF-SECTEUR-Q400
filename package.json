@@ -1,0 +1,8 @@
+{
+  "name": "chef-secteur-q400",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Q400 crew roster viewer, FTL checker and swap manager for AIMS PDF exports",
+  "scripts": { "start": "python3 -m http.server 8080" },
+  "devDependencies": { "pdfjs-dist": "3.11.174" }
+}

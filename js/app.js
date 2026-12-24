@@ -1,0 +1,585 @@
+/* Q400 Crew Ops – UI */
+(function () {
+  'use strict';
+  const $ = (s, el = document) => el.querySelector(s);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const HM = m => `${Math.floor(m / 60)}:${String(Math.round(m % 60)).padStart(2, '0')}`;
+  const DAY = 864e5;
+  const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+  let R, S, EV, PAIRS, PAIRIDX, ALIDX, TRN = [];
+
+  function recompute() {
+    R = Store.roster(); S = Store.settings();
+    if (!R) return;
+    EV = FTL.evaluate(R, S);
+    PAIRS = FTL.pairings(R);
+    PAIRIDX = new Map(PAIRS.map(p => [p.key, p]));
+    TRN = FTL.training(R, S);
+    ALIDX = {};
+    for (const a of EV.alerts) { (ALIDX[a.crewId] = ALIDX[a.crewId] || {}); (ALIDX[a.crewId][a.day] = ALIDX[a.crewId][a.day] || []).push(a); }
+    const v = EV.alerts.filter(a => a.sev === 'VIOLATION').length;
+    const n = $('#navAlerts'); if (n) { n.textContent = v; n.style.display = v ? '' : 'none'; }
+    const pend = Store.swaps().filter(s => s.status === 'pending').length;
+    const ns = $('#navSwaps'); if (ns) { ns.textContent = pend; ns.style.display = pend ? '' : 'none'; ns.style.background = 'var(--yel-d)'; ns.style.color = 'var(--yel)'; }
+    $('#meta').textContent = `${fmtDate(0)} – ${fmtDate(R.period.days - 1)} · ${R.crews.length} pilots · ${R.source}`;
+  }
+
+  /* ---------- time helpers ---------- */
+  const t0 = () => Date.parse(R.period.from + 'T00:00:00Z');
+  const dateOf = d => new Date(t0() + d * DAY);
+  const fmtDate = d => { const x = dateOf(d); return `${String(x.getUTCDate()).padStart(2, '0')}/${String(x.getUTCMonth() + 1).padStart(2, '0')}`; };
+  const isFri = d => dateOf(d).getUTCDay() === 5;
+  const hhmm = iso => iso ? iso.slice(11, 16) : '…';
+  const lt = iso => { if (!iso) return '…'; const x = new Date(Date.parse(iso) + S.tzOffsetH * 36e5); return x.toISOString().slice(11, 16); };
+  const dayIdx = iso => Math.floor((Date.parse(iso) - t0()) / DAY);
+  const crew = id => R.crews.find(c => c.id === id);
+  const RANK = { CP: 'Captain', FO: 'First Officer' };
+  const isInstr = id => (S.instructorIds || []).includes(id);
+  const rankPill = (rank, id) => `<span class="pill ${rank}">${RANK[rank] || esc(rank)}</span>${id && isInstr(id) ? `<span class="pill tri">${esc(S.instructorRole)}</span>` : ''}`;
+  const shortName = n => { const p = n.replace(',', '').split(/\s+/); return p[0] + (p[1] ? ' ' + p[1][0] + '.' : ''); };
+
+  function ask(msg, okLabel = 'Confirm') {
+    return new Promise(res => {
+      const m = document.createElement('div');
+      m.className = 'modal';
+      m.innerHTML = `<div class="box"><p style="white-space:pre-line;margin:0 0 16px">${esc(msg)}</p><div class="row" style="justify-content:flex-end"><button class="btn" data-v="0">Cancel</button><button class="btn pri" data-v="1">${esc(okLabel)}</button></div></div>`;
+      m.onclick = e => { const v = e.target.dataset && e.target.dataset.v; if (v != null || e.target === m) { m.remove(); res(v === '1'); } };
+      document.body.appendChild(m); m.querySelector('[data-v="1"]').focus();
+    });
+  }
+  function toast(msg) { const el = document.createElement('div'); el.className = 'toast'; el.textContent = msg; document.body.appendChild(el); setTimeout(() => el.remove(), 2800); }
+
+  function cellInfo(c, d) {
+    const acts = c.acts.filter(a => a.day === d);
+    const code = c.codes[d] || '';
+    if (acts.length) {
+      const a = acts[0];
+      if (a.kind === 'FLT') return { cls: a.dh ? 'dh' : 'flt', a: a.flt + (a.dh ? ' DH' : ''), b: `${hhmm(a.start)}–${a.end && dayIdx(a.end) === d ? hhmm(a.end) : '→'}`, acts };
+      if (a.kind === 'SBY') return { cls: 'sby', a: 'SBY', b: `${hhmm(a.start)}–${hhmm(a.end)}`, acts };
+      return { cls: 'sim', a: a.kind, b: `${hhmm(a.start)}–${hhmm(a.end)}`, acts };
+    }
+    if (code === '>') { const p = c.acts.find(a => (a.spanDays || []).includes(d) && a.day !== d); return { cls: 'cont', a: '↳ ' + (p ? p.route[p.route.length - 1] : ''), b: p && p.end ? hhmm(p.end) : '', acts: [] }; }
+    if (code === '/') return { cls: 'off', a: '·', b: '', acts: [] };
+    const k = code.split(' ')[0];
+    if (!k) return { cls: 'off', a: '', b: '', acts: [] };
+    if (S.offCodes.includes(k)) return { cls: 'off', a: k, b: '', acts: [] };
+    if (S.neutralCodes.includes(k)) return { cls: 'neu', a: k, b: '', acts: [] };
+    return { cls: 'gnd', a: k, b: '', acts: [] };
+  }
+  const worstSev = list => !list ? null : list.some(a => a.sev === 'VIOLATION') ? 'VIOLATION' : list.some(a => a.sev === 'AT LIMIT') ? 'LIMIT' : 'WARNING';
+
+  /* ---------- router ---------- */
+  const routes = { dashboard: viewDashboard, roster: viewRoster, crew: viewCrew, pairings: viewPairings, alerts: viewAlerts, training: viewTraining, swaps: viewSwaps, import: viewImport, settings: viewSettings };
+  function parseHash() {
+    const h = location.hash.replace(/^#\/?/, '') || 'dashboard';
+    const [path, q] = h.split('?'); const [name, arg] = path.split('/');
+    const params = Object.fromEntries(new URLSearchParams(q || ''));
+    return { name, arg, params };
+  }
+  function render() {
+    closeDrawer();
+    const { name, arg, params } = parseHash();
+    document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('on', a.dataset.r === name));
+    if (!R && name !== 'import' && name !== 'settings') { location.hash = '#/import'; return; }
+    (routes[name] || viewDashboard)(arg, params);
+    window.scrollTo(0, 0);
+  }
+  const setView = (title, html) => { $('#title').textContent = title; $('#view').innerHTML = html; };
+
+  /* ---------- DASHBOARD ---------- */
+  function viewDashboard() {
+    const st = EV.stats, cs = R.crews;
+    const tot = k => cs.reduce((s, c) => s + st[c.id][k], 0);
+    const cnt = sev => EV.alerts.filter(a => a.sev === sev).length;
+    const pend = Store.swaps().filter(s => s.status === 'pending').length;
+    const last = Store.history()[0];
+    const maxB = Math.max(...cs.map(c => st[c.id].blockMin), 1);
+    const byB = [...cs].sort((a, b) => st[b.id].blockMin - st[a.id].blockMin);
+    // coverage per day
+    const cov = [];
+    for (let d = 0; d < R.period.days; d++) {
+      const o = { flt: 0, sby: 0, trn: 0, off: 0, oth: 0 };
+      for (const c of cs) {
+        const ci = cellInfo(c, d);
+        if (ci.cls === 'flt' || ci.cls === 'dh' || ci.cls === 'cont') o.flt++; else if (ci.cls === 'sby') o.sby++; else if (ci.cls === 'sim' || ci.cls === 'gnd') o.trn++; else if (ci.cls === 'off' && ci.a) o.off++; else o.oth++;
+      }
+      cov.push(o);
+    }
+    const H = 140 / cs.length;
+    const col = { flt: 'var(--flt)', sby: 'var(--sby)', trn: 'var(--gnd)', off: 'var(--off)', oth: 'var(--line2)' };
+    setView('Dashboard', `
+      <div class="grid k4">
+        ${kpi(cs.length, 'Pilots', `${cs.filter(c => c.rank === 'CP').length} Captains · ${cs.filter(c => c.rank === 'FO').length} First Officers`)}
+        ${kpi(HM(tot('blockMin')), 'Block hours', `avg ${HM(tot('blockMin') / cs.length)} per pilot`)}
+        ${kpi(PAIRS.length, 'Flight duties', `${tot('sectors')} pilot-sectors`)}
+        ${kpi(cnt('VIOLATION'), 'Violations', `${cnt('AT LIMIT')} at limit · ${cnt('WARNING')} warnings`, cnt('VIOLATION') ? 'alert' : '', '#/alerts')}
+        ${kpi(TRN.length, 'Training events', `${TRN.filter(e => e.cat === 'Simulator').length} SIM · ${TRN.filter(e => e.cat === 'Flight').length} check/instruction flights`, '', '#/training')}
+        ${kpi(pend, 'Swap requests', 'pending approval', '', '#/swaps')}
+      </div>
+      <div class="grid g2" style="margin-top:14px">
+        <div class="card"><h3>Daily crew coverage<span class="sp"></span><span class="dim mono" style="text-transform:none;letter-spacing:0">click a day</span></h3>
+          <div class="cov">${cov.map((o, d) => `<div class="c" title="${fmtDate(d)}: ${o.flt} flying, ${o.sby} standby, ${o.trn} training/ground, ${o.off} off" data-day="${d}">${['flt', 'sby', 'trn', 'off', 'oth'].map(k => `<span style="height:${o[k] * H}px;background:${col[k]}"></span>`).join('')}</div>`).join('')}</div>
+          <div class="covx">${cov.map((_, d) => `<div class="${isFri(d) ? 'fri' : ''}">${d + 1}</div>`).join('')}</div>
+          <div class="legend"><span><i style="background:var(--flt)"></i>Flying / positioning</span><span><i style="background:var(--sby)"></i>Standby</span><span><i style="background:var(--gnd)"></i>SIM / ground</span><span><i style="background:var(--off)"></i>Off</span><span><i style="background:var(--line2)"></i>Other</span><span style="color:var(--amber)">Fridays in amber</span></div>
+        </div>
+        <div class="card"><h3>Top alerts<span class="sp"></span><a class="btn sm" href="#/alerts">All ${EV.alerts.length}</a></h3>
+          ${alertTable(EV.alerts.slice(0, 9), true)}
+        </div>
+      </div>
+      <div class="grid g2" style="margin-top:14px">
+        <div class="card"><h3>Block hours per pilot<span class="sp"></span><span class="dim mono" style="text-transform:none;letter-spacing:0">limit ${S.block28MaxH} h / 28 days</span></h3>
+          <div class="bars">${byB.map(c => `<div class="bar"><a class="n" href="#/crew/${c.id}">${esc(c.name)}</a><div class="tr"><div class="fl ${c.rank}" style="width:${st[c.id].blockMin / maxB * 100}%"></div></div><div class="v">${HM(st[c.id].blockMin)}</div></div>`).join('')}</div>
+        </div>
+        <div class="card"><h3>Last roster update</h3>
+          ${last ? `<div class="kv"><div>When</div><div class="mono">${new Date(last.at).toLocaleString()}</div><div>Type</div><div>${esc(last.type === 'swap' ? 'Crew swap' : 'PDF import')}</div><div>Source</div><div>${esc(last.source || '')}</div><div>Changes</div><div>${last.changes ? last.changes.length : 0}</div></div>
+          ${changesTable((last.changes || []).slice(0, 8))}` : `<p class="muted">No update yet. The sample January roster is loaded.</p><a class="btn pri" href="#/import">Import a roster PDF</a>`}
+        </div>
+      </div>`);
+    document.querySelectorAll('.cov .c').forEach(el => el.onclick = () => { location.hash = '#/pairings?d=' + el.dataset.day; });
+  }
+  const kpi = (v, l, s, cls = '', href) => `<${href ? `a href="${href}" style="text-decoration:none"` : 'div'} class="card kpi ${cls}"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div><div class="s">${esc(s)}</div></${href ? 'a' : 'div'}>`;
+
+  function alertTable(list, compact) {
+    if (!list.length) return '<div class="empty">No alerts. Roster is within limits.</div>';
+    return `<div class="scroll"><table class="t"><thead><tr><th>Severity</th>${compact ? '' : '<th>Rank</th>'}<th>Pilot</th><th>Date</th><th>Rule</th><th>Detail</th></tr></thead><tbody>
+      ${list.map(a => `<tr class="click" data-crew="${a.crewId}" data-day="${a.day}"><td><span class="sev ${a.sev}">${a.sev}</span></td>${compact ? '' : `<td>${rankPill(a.rank)}</td>`}<td>${esc(compact ? shortName(a.name) : a.name)}</td><td class="mono">${fmtDate(a.day)}</td><td>${esc(a.rule)}</td><td>${esc(a.msg)}${compact ? '' : `<div class="dim mono" style="font-size:11.5px">${esc(a.calc)}</div>`}</td></tr>`).join('')}
+    </tbody></table></div>`;
+  }
+  function changesTable(ch) {
+    if (!ch.length) return '<p class="muted" style="margin-top:10px">No differences.</p>';
+    return `<div class="scroll" style="margin-top:10px"><table class="t"><thead><tr><th>Pilot</th><th>Date</th><th>Before</th><th>After</th></tr></thead><tbody>
+      ${ch.map(x => `<tr><td>${esc(x.name)}</td><td class="mono">${x.day == null ? '—' : fmtDate(x.day)}</td><td class="mono dim">${esc(x.before)}</td><td class="mono">${esc(x.after)}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+
+  /* ---------- ROSTER GRID ---------- */
+  let rf = { rank: 'ALL', q: '', onlyAlerts: false, hl: '' };
+  function viewRoster(_, params) {
+    if (params.hl) rf.hl = params.hl;
+    setView('Roster', `
+      <div class="row" style="margin-bottom:12px">
+        <div class="chips">${['ALL', 'CP', 'FO', 'TRI'].map(r => `<button class="chip ${rf.rank === r ? 'on' : ''}" data-rank="${r}">${{ ALL: 'All pilots', CP: 'Captains', FO: 'First Officers', TRI: esc(S.instructorRole) }[r]}</button>`).join('')}</div>
+        <input class="inp" id="q" placeholder="Search pilot or ID" value="${esc(rf.q)}" style="width:200px">
+        <input class="inp mono" id="hl" placeholder="Highlight flight e.g. 2332" value="${esc(rf.hl)}" style="width:200px">
+        <label class="row muted" style="gap:6px;font-size:13px"><input type="checkbox" id="oa" ${rf.onlyAlerts ? 'checked' : ''}> Only pilots with alerts</label>
+        <span class="sp" style="flex:1"></span>
+        <div class="legend" style="margin:0"><span><span class="mk up" style="position:static">C</span> Instructor</span><span><span class="mk lo" style="position:static">c</span> Trainee</span><span><i style="background:var(--flt)"></i>Flight</span><span><i style="background:#8fcff0"></i>DH</span><span><i style="background:var(--sby)"></i>SBY</span><span><i style="background:var(--sim)"></i>SIM</span><span><i style="background:var(--gnd)"></i>Ground</span><span><i style="background:var(--red);border-radius:50%"></i>Alert</span></div>
+      </div>
+      <div class="rgwrap" id="rgw"></div>`);
+    const draw = () => {
+      let cs = R.crews.filter(c => (rf.rank === 'ALL' || c.rank === rf.rank || (rf.rank === 'TRI' && isInstr(c.id))) && (!rf.q || (c.name + ' ' + c.id).toLowerCase().includes(rf.q.toLowerCase())) && (!rf.onlyAlerts || ALIDX[c.id]));
+      const days = [...Array(R.period.days).keys()];
+      $('#rgw').innerHTML = `<table class="rg"><thead><tr><th class="nm">Pilot</th>${days.map(d => `<th class="${isFri(d) ? 'fri' : ''}">${WD[dateOf(d).getUTCDay()]}<small>${fmtDate(d)}</small></th>`).join('')}</tr></thead><tbody>
+        ${cs.map(c => `<tr><td class="nm"><a href="#/crew/${c.id}">${esc(c.name)}</a><small>${rankPill(c.rank, c.id)} ${c.id} · ${HM(EV.stats[c.id].blockMin)}</small></td>${days.map(d => {
+          const ci = cellInfo(c, d), al = ALIDX[c.id] && ALIDX[c.id][d], ws = worstSev(al);
+          const hl = rf.hl && ci.acts.some(a => a.flt === rf.hl.trim());
+          const mk = ci.acts.find(a => a.mark);
+          return `<td><div class="cell ${ci.cls}${hl ? ' hl' : ''}" data-c="${c.id}" data-d="${d}">${ws ? `<span class="dot ${ws}"></span>` : ''}${mk ? `<span class="mk ${mk.mark === mk.mark.toUpperCase() ? 'up' : 'lo'}" title="${esc((S.flightMarks[mk.mark.toUpperCase()] || 'Mark') + (mk.mark === mk.mark.toUpperCase() ? ' – instructor/examiner' : ' – trainee'))}">${esc(mk.mark)}</span>` : ''}<div class="a">${esc(ci.a)}</div><div class="b">${esc(ci.b)}</div></div></td>`;
+        }).join('')}</tr>`).join('')}</tbody></table>${cs.length ? '' : '<div class="empty">No pilot matches.</div>'}`;
+      document.querySelectorAll('.cell').forEach(el => el.onclick = () => { document.querySelectorAll('.cell.sel').forEach(x => x.classList.remove('sel')); el.classList.add('sel'); openDay(el.dataset.c, +el.dataset.d); });
+    };
+    draw();
+    document.querySelectorAll('[data-rank]').forEach(b => b.onclick = () => { rf.rank = b.dataset.rank; viewRoster(_, {}); });
+    $('#q').oninput = e => { rf.q = e.target.value; draw(); };
+    $('#hl').oninput = e => { rf.hl = e.target.value; draw(); };
+    $('#oa').onchange = e => { rf.onlyAlerts = e.target.checked; draw(); };
+  }
+
+  /* ---------- day drawer ---------- */
+  function openDrawer(title, sub, body) {
+    $('#drawer').innerHTML = `<div class="hd"><div><h2>${title}</h2><div class="muted mono" style="font-size:12px">${sub}</div></div><button class="x" id="dx" aria-label="Close">×</button></div><div class="bd">${body}</div>`;
+    $('#drawer').classList.add('open'); $('#dx').onclick = closeDrawer;
+  }
+  function closeDrawer() { const d = $('#drawer'); if (d) d.classList.remove('open'); }
+  function actBlock(a, c) {
+    const isF = a.kind === 'FLT';
+    const rep = isF ? new Date(Date.parse(a.start) - S.reportMin * 6e4).toISOString() : a.start;
+    const rel = a.end ? new Date(Date.parse(a.end) + (isF ? (a.dh ? S.dhPostMin : S.postMin) : 0) * 6e4).toISOString() : null;
+    const fdp = isF && a.end && !a.dh ? (Date.parse(a.end) - Date.parse(rep)) / 6e4 : null;
+    const dut = rel ? (Date.parse(rel) - Date.parse(rep)) / 6e4 : null;
+    const p = isF ? PAIRIDX.get(a.flt + '|' + a.start) : null;
+    return `<div class="card" style="margin-bottom:12px;background:var(--panel2)">
+      <div class="row"><b class="mono" style="font-size:16px">${esc(isF ? a.flt : a.kind)}</b>${a.dh ? '<span class="pill">POSITIONING</span>' : ''}${a.mark ? `<span class="pill tri">${esc(S.flightMarks[a.mark.toUpperCase()] || 'Mark ' + a.mark)} · ${a.mark === a.mark.toUpperCase() ? 'instructor/examiner' : 'trainee'}</span>` : ''}${a.own ? '<span class="pill">OWN</span>' : ''}</div>
+      ${a.route.length ? `<div class="route">${a.route.map(x => `<span>${esc(x)}</span>`).join('<i>›</i>')}</div>` : ''}
+      <div class="leg"><span class="muted">Report</span><span>${hhmm(rep)}Z · ${lt(rep)} LT</span><span></span>
+        <span class="muted">${isF ? 'STD' : 'Start'}</span><span>${hhmm(a.start)}Z · ${lt(a.start)} LT</span><span></span>
+        <span class="muted">${isF ? 'STA' : 'End'}</span><span>${hhmm(a.end)}Z · ${lt(a.end)} LT</span><span>${a.end && dayIdx(a.end) !== a.day ? '+1' : ''}</span>
+        <span class="muted">Release</span><span>${hhmm(rel)}Z · ${lt(rel)} LT</span><span></span></div>
+      <div class="kv">${isF ? `<div>Sectors</div><div class="mono">${FTL.sectors(a)}</div><div>Block</div><div class="mono">${HM(a.block)}</div>` : ''}${fdp != null ? `<div>FDP</div><div class="mono">${HM(fdp)}</div>` : ''}${dut != null ? `<div>Duty</div><div class="mono">${HM(dut)}</div>` : ''}</div>
+      ${p ? `<h3 style="margin:14px 0 8px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px">Crew on this rotation</h3>${p.crew.map(x => `<div class="row" style="margin:4px 0">${rankPill(x.rank, x.id)}<a href="#/crew/${x.id}">${esc(x.name)}</a>${x.dh ? '<span class="pill">DH</span>' : ''}${x.id === c.id ? '<span class="dim">(this pilot)</span>' : ''}</div>`).join('')}` : ''}
+    </div>`;
+  }
+  function openDay(id, d) {
+    const c = crew(id), ci = cellInfo(c, d), al = (ALIDX[id] && ALIDX[id][d]) || [];
+    let acts = ci.acts;
+    if (!acts.length && c.codes[d] === '>') acts = c.acts.filter(a => (a.spanDays || []).includes(d));
+    openDrawer(esc(c.name), `${c.rank} · ${c.id} · ${WD[dateOf(d).getUTCDay()]} ${fmtDate(d)}`,
+      `${al.map(a => `<div class="card" style="margin-bottom:10px;border-color:var(--line2)"><span class="sev ${a.sev}">${a.sev}</span> <b>${esc(a.rule)}</b><div style="margin-top:6px">${esc(a.msg)}</div><div class="dim mono" style="font-size:11.5px;margin-top:4px">${esc(a.calc)}</div></div>`).join('')}
+       ${acts.length ? acts.map(a => actBlock(a, c)).join('') : `<div class="card" style="background:var(--panel2)"><b class="mono" style="font-size:16px">${esc(c.codes[d] || 'No activity')}</b><p class="help">${S.offCodes.includes((c.codes[d] || '').split(' ')[0]) ? 'Day off' : S.neutralCodes.includes((c.codes[d] || '').split(' ')[0]) ? 'Neutral code (neither duty nor day off — see Settings)' : c.codes[d] ? 'Ground / other duty (counted as a duty day)' : ''}</p></div>`}
+       <div class="row" style="margin-top:14px"><a class="btn pri" href="#/swaps?a=${id}&d=${d}">Swap this day</a><a class="btn" href="#/crew/${id}">Pilot page</a></div>`);
+  }
+
+  /* ---------- CREW PAGE ---------- */
+  function viewCrew(id) {
+    const c = crew(id); if (!c) { setView('Pilot', '<div class="empty">Pilot not found.</div>'); return; }
+    const st = EV.stats[id], als = EV.alerts.filter(a => a.crewId === id);
+    const partners = {};
+    for (const p of PAIRS) if (p.crew.some(x => x.id === id && !x.dh)) for (const x of p.crew) if (x.id !== id && !x.dh) partners[x.id] = (partners[x.id] || 0) + 1;
+    const top = Object.entries(partners).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const days = [...Array(R.period.days).keys()];
+    setView(c.name, `
+      <div class="row" style="margin-bottom:14px">${rankPill(c.rank, c.id)}<span class="mono muted">ID ${c.id} · ${c.type} · AIMS block ${c.aimsBlock}${HM(st.blockMin) !== c.aimsBlock.replace(/^0/, '') ? ' <span class="sev VIOLATION">≠ parsed ' + HM(st.blockMin) + '</span>' : ''}</span><span style="flex:1"></span><a class="btn" href="#/swaps?a=${id}">Request swap</a><a class="btn" href="#/roster?hl=">Back to roster</a></div>
+      <div class="grid k4">
+        ${kpi(HM(st.blockMin), 'Block hours', `${st.flightDuties} flight duties · ${st.sectors} sectors`)}
+        ${kpi(HM(st.dutyMin), 'Duty hours', `report ${S.reportMin}′ / release ${S.postMin}′${S.sbyIsDuty ? ' · SBY incl.' : ''}`)}
+        ${kpi(st.dutyDays, 'Duty days', `${st.sby} SBY · ${st.sim} SIM · ${st.dh} DH`)}
+        ${kpi(st.daysOff, 'Days off', `Fridays off: ${st.fridaysOff.length ? st.fridaysOff.map(d => String(d).padStart(2, '0')).join(', ') : 'none'}`, st.fridaysOff.length < S.minFridaysOff ? 'alert' : '')}
+        ${kpi(als.filter(a => a.sev === 'VIOLATION').length, 'Violations', `${als.length} alerts in total`, als.some(a => a.sev === 'VIOLATION') ? 'alert' : '')}
+      </div>
+      <div class="grid g2" style="margin-top:14px">
+        <div class="card"><h3>Month timeline</h3><div class="tl">
+          ${days.map(d => { const ci = cellInfo(c, d); const a = ci.acts[0]; const al = ALIDX[id] && ALIDX[id][d];
+            return `<div class="d ${isFri(d) ? 'fri' : ''}" style="cursor:pointer" data-d="${d}"><span class="dt">${WD[dateOf(d).getUTCDay()]} ${fmtDate(d)}</span><span class="code" style="color:${{ flt: 'var(--flt)', dh: '#8fcff0', sby: 'var(--sby)', sim: 'var(--sim)', gnd: 'var(--gnd)', cont: 'var(--muted)', off: 'var(--dim)', neu: 'var(--muted)' }[ci.cls]}">${esc(ci.a || '—')}</span><span class="rt mono muted" style="font-size:12px">${a && a.route.length ? esc(a.route.join('·')) + ' ' : ''}${esc(ci.b)}</span><span>${al ? `<span class="sev ${al[0].sev}">${esc(al[0].rule)}</span>` : (a && a.block ? `<span class="mono dim">${HM(a.block)}</span>` : '')}</span></div>`; }).join('')}
+        </div></div>
+        <div>
+          <div class="card"><h3>Alerts</h3>${alertTable(als, true)}</div>
+          <div class="card" style="margin-top:14px"><h3>Training this month<span class="sp"></span><a class="btn sm" href="#/training?p=${id}">Open</a></h3>${trainingTable(TRN.filter(e => e.crewId === id), true)}</div>
+          <div class="card" style="margin-top:14px"><h3>Flies most with</h3>${top.length ? top.map(([pid, n]) => { const x = crew(pid); return `<div class="bar"><a class="n" href="#/crew/${pid}">${esc(x ? x.name : pid)}</a><div class="tr"><div class="fl ${x ? x.rank : ''}" style="width:${n / top[0][1] * 100}%"></div></div><div class="v">${n}×</div></div>`; }).join('') : '<div class="empty">No shared flights.</div>'}</div>
+        </div>
+      </div>`);
+    document.querySelectorAll('.tl .d').forEach(el => el.onclick = () => openDay(id, +el.dataset.d));
+    bindAlertRows();
+  }
+
+  /* ---------- PAIRINGS ---------- */
+  function viewPairings(_, params) {
+    let d = params.d != null ? +params.d : 0, f = params.f || '';
+    setView('Rotations & crew pairing', `
+      <div class="row" style="margin-bottom:12px">
+        <button class="btn" id="pv">‹</button><select class="inp" id="pd">${[...Array(R.period.days).keys()].map(i => `<option value="${i}" ${i === d ? 'selected' : ''}>${WD[dateOf(i).getUTCDay()]} ${fmtDate(i)}</option>`).join('')}</select><button class="btn" id="nx">›</button>
+        <input class="inp mono" id="pf" placeholder="Flight no. (all dates)" value="${esc(f)}" style="width:190px">
+        <span class="help">A rotation is matched by flight number and departure time. Rows flagged in amber do not have exactly 1 CP + 1 FO operating.</span>
+      </div><div class="card" id="pl"></div>`);
+    const draw = () => {
+      const list = f ? PAIRS.filter(p => p.flt === f.trim()) : PAIRS.filter(p => p.day === d);
+      $('#pl').innerHTML = list.length ? `<div class="scroll"><table class="t"><thead><tr><th>Date</th><th>Flight</th><th>Route</th><th>STD–STA (Z)</th><th>Block</th><th>Captain</th><th>First officer</th><th>Positioning</th></tr></thead><tbody>
+        ${list.map(p => { const op = p.crew.filter(x => !x.dh), cps = op.filter(x => x.rank === 'CP'), fos = op.filter(x => x.rank === 'FO'), dh = p.crew.filter(x => x.dh);
+          const bad = op.length && (cps.length !== 1 || fos.length !== 1);
+          const link = x => { const oc = crew(x.id), oa = oc && oc.acts.find(y => y.flt === p.flt && y.start === p.start); return `<a href="#/crew/${x.id}">${esc(shortName(x.name))}</a>${isInstr(x.id) ? ` <span class="pill tri">${esc(S.instructorRole)}</span>` : ''}${oa && oa.mark ? ` <span class="mk ${oa.mark === oa.mark.toUpperCase() ? 'up' : 'lo'}" style="position:static">${esc(oa.mark)}</span>` : ''}`; };
+          return `<tr style="${bad ? 'box-shadow:inset 3px 0 0 var(--amber)' : ''}"><td class="mono">${fmtDate(p.day)}</td><td class="mono"><b>${p.flt}</b></td><td class="mono" style="font-size:12px">${esc(p.route.join('·'))}</td><td class="mono">${hhmm(p.start)}–${hhmm(p.end)}${p.end && dayIdx(p.end) !== p.day ? '<sup>+1</sup>' : ''}</td><td class="mono">${p.block ? HM(p.block) : '—'}</td><td>${cps.map(link).join('<br>') || '<span class="sev AT LIMIT">none</span>'}</td><td>${fos.map(link).join('<br>') || (op.length ? '<span class="sev AT LIMIT">none</span>' : '—')}</td><td class="muted">${dh.map(link).join(', ')}</td></tr>`; }).join('')}
+        </tbody></table></div>` : '<div class="empty">No flights.</div>';
+    };
+    draw();
+    const go = n => { d = Math.max(0, Math.min(R.period.days - 1, n)); $('#pd').value = d; f = ''; $('#pf').value = ''; draw(); };
+    $('#pd').onchange = e => go(+e.target.value); $('#pv').onclick = () => go(d - 1); $('#nx').onclick = () => go(d + 1);
+    $('#pf').oninput = e => { f = e.target.value; draw(); };
+  }
+
+  /* ---------- ALERTS ---------- */
+  let af = { sev: 'ALL', rule: 'ALL' };
+  function viewAlerts() {
+    const rules = [...new Set(EV.alerts.map(a => a.rule))];
+    const list = EV.alerts.filter(a => (af.sev === 'ALL' || a.sev === af.sev) && (af.rule === 'ALL' || a.rule === af.rule));
+    setView('Alerts', `<div class="row" style="margin-bottom:12px"><div class="chips">${['ALL', 'VIOLATION', 'AT LIMIT', 'WARNING'].map(s => `<button class="chip ${af.sev === s ? 'on' : ''}" data-sev="${s}">${s === 'ALL' ? 'All severities' : s}</button>`).join('')}</div>
+      <select class="inp" id="ar"><option value="ALL">All rules</option>${rules.map(r => `<option ${af.rule === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select><span style="flex:1"></span><button class="btn" id="csv">Export CSV</button></div>
+      <div class="card">${alertTable(list, false)}</div>
+      <p class="help">Rules and limits are set in Settings. Rest = next report − previous release; report ${S.reportMin} min before STD, release ${S.postMin} min after STA; ${S.restBaseH} h minimum at ${esc(S.base)}, ${S.restAwayH} h away from base.</p>`);
+    document.querySelectorAll('[data-sev]').forEach(b => b.onclick = () => { af.sev = b.dataset.sev; viewAlerts(); });
+    $('#ar').onchange = e => { af.rule = e.target.value; viewAlerts(); };
+    $('#csv').onclick = () => download('q400-alerts.csv', 'text/csv', [['Severity', 'Pilot', 'ID', 'Rank', 'Date', 'Rule', 'Detail', 'Calculation'], ...list.map(a => [a.sev, a.name, a.crewId, a.rank, fmtDate(a.day), a.rule, a.msg, a.calc])].map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(',')).join('\n'));
+    bindAlertRows();
+  }
+  function bindAlertRows() { document.querySelectorAll('tr[data-crew]').forEach(tr => tr.onclick = () => openDay(tr.dataset.crew, +tr.dataset.day)); }
+
+  /* ---------- TRAINING ---------- */
+  const CATS = ['Flight', 'Simulator', 'Ground training', 'Medical', 'Other code'];
+  const CATCOL = { Flight: 'var(--flt)', Simulator: 'var(--sim)', 'Ground training': 'var(--gnd)', Medical: 'var(--sby)', 'Other code': 'var(--muted)' };
+  function trainingTable(list, compact) {
+    if (!list.length) return '<div class="empty">No training event.</div>';
+    return `<div class="scroll"><table class="t"><thead><tr><th>Date</th>${compact ? '' : '<th>Pilot</th>'}<th>Category</th><th>Activity</th><th>Times (Z)</th><th>Role</th>${compact ? '' : '<th>With</th>'}</tr></thead><tbody>
+      ${list.map(e => `<tr class="click" data-crew="${e.crewId}" data-day="${e.day}"><td class="mono">${WD[dateOf(e.day).getUTCDay()]} ${fmtDate(e.day)}</td>${compact ? '' : `<td>${esc(e.name)}<div>${rankPill(e.rank, e.crewId)}</div></td>`}
+        <td><span style="color:${CATCOL[e.cat]};font-weight:600">${esc(e.cat)}</span></td><td><b class="mono">${esc(e.code)}</b> <span class="muted">${esc(e.type)}</span>${e.route.length ? `<div class="dim mono" style="font-size:11.5px">${esc(e.route.join('·'))}</div>` : ''}</td>
+        <td class="mono">${e.start ? hhmm(e.start) + '–' + hhmm(e.end) : '<span class="dim">no times</span>'}</td><td>${esc(e.role)}</td>
+        ${compact ? '' : `<td>${e.partners.map(x => `<a href="#/crew/${x.id}">${esc(shortName(x.name))}</a> <span class="dim mono">${RANK[x.rank] ? (x.rank === 'CP' ? 'CPT' : 'F/O') : ''}${x.mark ? ' ' + esc(x.mark) : ''}</span>`).join('<br>')}</td>`}</tr>`).join('')}
+    </tbody></table></div>`;
+  }
+  let tf = { cat: 'ALL', p: '' };
+  function viewTraining(_, params) {
+    if (params.p != null) tf.p = params.p;
+    const list = TRN.filter(e => (tf.cat === 'ALL' || e.cat === tf.cat) && (!tf.p || e.crewId === tf.p));
+    const cnt = c => TRN.filter(e => e.cat === c).length;
+    const trainees = new Set(TRN.filter(e => e.role === 'Trainee').map(e => e.crewId));
+    const instr = R.crews.filter(c => isInstr(c.id));
+    const iRow = c => {
+      const mine = TRN.filter(e => e.crewId === c.id);
+      const simi = mine.filter(e => e.cat === 'Simulator' && e.role !== 'Trainee').length;
+      const fi = mine.filter(e => e.cat === 'Flight' && e.role !== 'Trainee').length;
+      const ft = mine.filter(e => e.cat === 'Flight' && e.role === 'Trainee').length;
+      const gnd = mine.filter(e => e.cat === 'Ground training').length;
+      return `<tr class="click" data-p="${c.id}"><td><b>${esc(c.name)}</b><div>${rankPill(c.rank, c.id)}</div></td><td class="mono">${simi}</td><td class="mono">${fi}</td><td class="mono">${ft}</td><td class="mono">${gnd}</td><td class="mono">${HM(EV.stats[c.id].blockMin)}</td></tr>`;
+    };
+    // per day load
+    const perDay = [...Array(R.period.days).keys()].map(d => CATS.map(cat => TRN.filter(e => e.day === d && e.cat === cat).length));
+    const maxD = Math.max(1, ...perDay.map(x => x.reduce((a, b) => a + b, 0)));
+    setView('Training', `
+      <div class="grid k4">
+        ${kpi(TRN.length, 'Training events', `${trainees.size} pilots as trainee`)}
+        ${kpi(cnt('Simulator'), 'Simulator sessions', `${TRN.filter(e => e.code === 'SIMI').length} as instructor (SIMI)`)}
+        ${kpi(cnt('Flight'), 'Check / instruction flights', 'codes I · C · L · E on a flight')}
+        ${kpi(cnt('Ground training'), 'Ground training days', 'QT4, ESET, DGR, CRM, TCAS…')}
+        ${kpi(cnt('Medical') + cnt('Other code'), 'Medical & other codes', `${cnt('Medical')} medical · ${cnt('Other code')} other`)}
+      </div>
+      <div class="grid g2" style="margin-top:14px">
+        <div class="card"><h3>Training load per day</h3>
+          <div class="cov">${perDay.map((v, d) => `<div class="c" title="${fmtDate(d)}: ${CATS.map((c, i) => v[i] + ' ' + c).join(', ')}">${v.map((n, i) => `<span style="height:${n / maxD * 140}px;background:${CATCOL[CATS[i]]}"></span>`).join('')}</div>`).join('')}</div>
+          <div class="covx">${perDay.map((_, d) => `<div class="${isFri(d) ? 'fri' : ''}">${d + 1}</div>`).join('')}</div>
+          <div class="legend">${CATS.map(c => `<span><i style="background:${CATCOL[c]}"></i>${c}</span>`).join('')}</div>
+        </div>
+        <div class="card"><h3>${esc(S.instructorRole)} instructors<span class="sp"></span><a class="btn sm" href="#/settings">Edit list</a></h3>
+          ${instr.length ? `<div class="scroll"><table class="t"><thead><tr><th>Instructor</th><th>SIM instr.</th><th>Flights instr.</th><th>Flights trainee</th><th>Ground</th><th>Block</th></tr></thead><tbody>${instr.map(iRow).join('')}</tbody></table></div>` : '<div class="empty">No instructor set. Add them in Settings.</div>'}
+        </div>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <div class="row" style="margin-bottom:12px"><div class="chips">${['ALL', ...CATS].map(c => `<button class="chip ${tf.cat === c ? 'on' : ''}" data-cat="${c}">${c === 'ALL' ? 'All categories' : c}</button>`).join('')}</div>
+          <select class="inp" id="tp"><option value="">All pilots</option>${R.crews.map(c => `<option value="${c.id}" ${tf.p === c.id ? 'selected' : ''}>${esc(c.name)} · ${RANK[c.rank] || c.rank}${isInstr(c.id) ? ' · ' + esc(S.instructorRole) : ''}</option>`).join('')}</select>
+          <span class="help">Flight marks: upper case = instructor / examiner, lower case = trainee. ${Object.entries(S.flightMarks).map(([k, v]) => `${k} = ${esc(v)}`).join(' · ')}</span></div>
+        ${trainingTable(list, false)}
+      </div>`);
+    document.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { tf.cat = b.dataset.cat; viewTraining(null, {}); });
+    $('#tp').onchange = e => { tf.p = e.target.value; viewTraining(null, {}); };
+    document.querySelectorAll('tr[data-p]').forEach(tr => tr.onclick = () => { tf.p = tr.dataset.p; viewTraining(null, {}); });
+    bindAlertRows();
+  }
+
+  /* ---------- SWAPS ---------- */
+  let sw = { a: '', b: '', d1: 0, d2: 0, reason: '' };
+  function viewSwaps(_, params) {
+    if (params.a) { sw.a = params.a; sw.b = ''; }
+    if (params.d != null) { sw.d1 = sw.d2 = +params.d; }
+    const A = crew(sw.a);
+    const opts = (sel, filter) => R.crews.filter(filter).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.name)} · ${RANK[c.rank] || c.rank}${isInstr(c.id) ? ' · ' + esc(S.instructorRole) : ''} · ${c.id}</option>`).join('');
+    const dayOpts = sel => [...Array(R.period.days).keys()].map(i => `<option value="${i}" ${i === sel ? 'selected' : ''}>${WD[dateOf(i).getUTCDay()]} ${fmtDate(i)}</option>`).join('');
+    const reqs = Store.swaps();
+    setView('Crew swaps (permutations)', `
+      <div class="card"><h3>New swap request</h3>
+        <div class="formgrid">
+          <label class="f">Requesting pilot<select class="inp" id="sa"><option value="">Choose…</option>${opts(sw.a, () => true)}</select></label>
+          <label class="f">Swap with (same rank &amp; type)<select class="inp" id="sb"><option value="">Choose…</option>${A ? opts(sw.b, c => c.id !== A.id && c.rank === A.rank && c.type === A.type) : ''}</select></label>
+          <label class="f">From<select class="inp" id="s1">${dayOpts(sw.d1)}</select></label>
+          <label class="f">To<select class="inp" id="s2">${dayOpts(sw.d2)}</select></label>
+          <label class="f" style="grid-column:1/-1">Reason (optional)<input class="inp" id="sr" value="${esc(sw.reason)}" placeholder="e.g. family event, medical appointment"></label>
+        </div>
+        <div class="row" style="margin-top:14px"><button class="btn pri" id="chk">Check legality</button><span class="help">Both pilots' duties in the chosen days are exchanged. A duty that crosses midnight is always moved whole.</span></div>
+        <div id="res"></div>
+      </div>
+      <div class="card" style="margin-top:14px"><h3>Requests</h3>
+        ${reqs.length ? `<div class="scroll"><table class="t"><thead><tr><th>Created</th><th>Pilots</th><th>Days</th><th>Reason</th><th>Check at request</th><th>Status</th><th></th></tr></thead><tbody>
+        ${reqs.map(r => `<tr><td class="mono" style="font-size:12px">${new Date(r.created).toLocaleString()}</td><td>${esc(r.aName)} ⇄ ${esc(r.bName)}</td><td class="mono">${fmtDate(r.from)}${r.to !== r.from ? '–' + fmtDate(r.to) : ''}</td><td class="muted">${esc(r.reason || '')}</td><td>${r.newViolations ? `<span class="sev VIOLATION">${r.newViolations} new violation(s)</span>` : '<span class="sev WARNING">legal</span>'}</td><td><span class="pill ${r.status}">${r.status.toUpperCase()}</span>${r.decided ? `<div class="dim mono" style="font-size:11px">${new Date(r.decided).toLocaleDateString()}</div>` : ''}</td>
+          <td>${r.status === 'pending' ? `<div class="row" style="gap:6px"><button class="btn sm" data-rc="${r.id}">Re-check</button><button class="btn sm ok" data-ap="${r.id}">Approve</button><button class="btn sm bad" data-rj="${r.id}">Reject</button></div>` : ''}</td></tr>`).join('')}
+        </tbody></table></div>` : '<div class="empty">No swap requests yet.</div>'}
+      </div>`);
+    $('#sa').onchange = e => { sw.a = e.target.value; sw.b = ''; viewSwaps(null, {}); };
+    $('#sb').onchange = e => { sw.b = e.target.value; };
+    $('#s1').onchange = e => { sw.d1 = +e.target.value; if (sw.d2 < sw.d1) { sw.d2 = sw.d1; $('#s2').value = sw.d2; } };
+    $('#s2').onchange = e => { sw.d2 = +e.target.value; };
+    $('#sr').oninput = e => { sw.reason = e.target.value; };
+    $('#chk').onclick = () => checkSwap(sw.a, sw.b, sw.d1, sw.d2, sw.reason, $('#res'));
+    document.querySelectorAll('[data-rc]').forEach(b => b.onclick = () => { const r = reqs.find(x => x.id === b.dataset.rc); sw = { a: r.a, b: r.b, d1: r.from, d2: r.to, reason: r.reason }; viewSwaps(null, {}); checkSwap(r.a, r.b, r.from, r.to, r.reason, $('#res'), r.id); });
+    document.querySelectorAll('[data-ap]').forEach(b => b.onclick = () => approveSwap(b.dataset.ap));
+    document.querySelectorAll('[data-rj]').forEach(b => b.onclick = () => { const all = Store.swaps(); const r = all.find(x => x.id === b.dataset.rj); r.status = 'rejected'; r.decided = new Date().toISOString(); Store.saveSwaps(all); recompute(); viewSwaps(null, {}); toast('Request rejected'); });
+  }
+
+  function simulate(a, b, d1, d2) {
+    const res = FTL.swap(R, a, b, d1, d2);
+    const after = FTL.evaluate(res.roster, S);
+    const key = x => x.rule + '|' + x.msg;
+    const pick = (ev, id) => ev.alerts.filter(x => x.crewId === id);
+    const per = [a, b].map(id => {
+      const bef = pick(EV, id), aft = pick(after, id), bk = new Set(bef.map(key));
+      return { id, bef, aft, added: aft.filter(x => !bk.has(key(x))), removed: bef.filter(x => !new Set(aft.map(key)).has(key(x))) };
+    });
+    return { res, after, per, newViolations: per.reduce((s, p) => s + p.added.filter(x => x.sev === 'VIOLATION').length, 0) };
+  }
+
+  function checkSwap(a, b, d1, d2, reason, el, reqId) {
+    if (!a || !b) { el.innerHTML = '<p class="help" style="color:var(--red)">Choose both pilots.</p>'; return; }
+    let sim;
+    try { sim = simulate(a, b, d1, d2); } catch (e) { el.innerHTML = `<p class="help" style="color:var(--red)">${esc(e.message)}</p>`; return; }
+    const { res, per, newViolations } = sim;
+    const strip = (c, rr) => `<div class="mini">${[...Array(R.period.days).keys()].slice(Math.max(0, res.from - 3), Math.min(R.period.days, res.to + 4)).map(d => { const save = R; R = rr; const ci = cellInfo(rr.crews.find(x => x.id === c), d); R = save; return `<div class="${d >= res.from && d <= res.to ? 'in' : ''}" style="background:var(--${{ flt: 'flt-d', dh: 'flt-d', sby: 'sby-d', sim: 'sim-d', gnd: 'gnd-d', cont: 'flt-d', off: 'panel2', neu: 'panel2' }[ci.cls]})" title="${fmtDate(d)}">${esc(ci.a)}</div>`; }).join('')}</div>`;
+    el.innerHTML = `<div style="margin-top:16px">
+      ${res.from !== Math.min(d1, d2) || res.to !== Math.max(d1, d2) ? `<p class="help" style="color:var(--amber)">Range extended to ${fmtDate(res.from)}–${fmtDate(res.to)} so that no duty is split at midnight.</p>` : ''}
+      <div class="cmp">${per.map(p => { const c = crew(p.id); return `<div class="card" style="background:var(--panel2)"><div class="row">${rankPill(c.rank, c.id)}<b>${esc(c.name)}</b></div>
+        <div class="help" style="margin-top:8px">Before</div>${strip(p.id, R)}<div class="help">After</div>${strip(p.id, res.roster)}
+        <div style="margin-top:10px">${p.added.length ? p.added.map(x => `<div class="newal" style="margin:6px 0"><span class="sev ${x.sev}">NEW ${x.sev}</span> ${esc(x.rule)} — ${esc(x.msg)}<div class="dim mono" style="font-size:11px">${esc(x.calc)}</div></div>`).join('') : '<div class="help" style="color:#5fd6a2">No new alert.</div>'}
+        ${p.removed.length ? `<div class="help" style="margin-top:6px">Cleared: ${p.removed.map(x => esc(x.rule)).join(', ')}</div>` : ''}</div></div>`; }).join('')}</div>
+      <div class="row" style="margin-top:14px">
+        ${newViolations ? `<span class="sev VIOLATION" style="font-size:12px">${newViolations} new violation(s) — approval needs an override</span>` : '<span class="sev WARNING" style="font-size:12px">Swap is within limits</span>'}
+        <span style="flex:1"></span>
+        ${reqId ? '' : '<button class="btn" id="sub">Save as pending request</button>'}
+        <button class="btn ok" id="app">Approve &amp; apply now</button>
+      </div></div>`;
+    const ca = crew(a), cb = crew(b);
+    if (!reqId) $('#sub').onclick = () => { Store.addSwap({ a, b, aName: ca.name, bName: cb.name, from: res.from, to: res.to, reason, newViolations }); recompute(); sw = { a: '', b: '', d1: 0, d2: 0, reason: '' }; viewSwaps(null, {}); toast('Request saved'); };
+    $('#app').onclick = () => {
+      if (reqId) return approveSwap(reqId);
+      Store.addSwap({ a, b, aName: ca.name, bName: cb.name, from: res.from, to: res.to, reason, newViolations });
+      approveSwap(Store.swaps()[0].id);
+    };
+  }
+
+  async function approveSwap(id) {
+    const all = Store.swaps(), r = all.find(x => x.id === id);
+    let sim;
+    try { sim = simulate(r.a, r.b, r.from, r.to); } catch (e) { toast(e.message); return; }
+    if (sim.newViolations && !(await ask(`This swap creates ${sim.newViolations} new violation(s):\n\n${sim.per.flatMap(p => p.added.filter(x => x.sev === 'VIOLATION').map(x => '• ' + x.name + ': ' + x.rule + ' — ' + x.msg)).join('\n')}\n\nApprove anyway (override)?`, 'Approve with override'))) return;
+    const before = R;
+    const changes = FTL.diff(before, sim.res.roster);
+    Store.saveRoster(sim.res.roster);
+    Store.addHistory({ type: 'swap', source: `${r.aName} ⇄ ${r.bName}`, changes, snapshot: before, override: !!sim.newViolations });
+    r.status = 'approved'; r.decided = new Date().toISOString(); r.override = !!sim.newViolations;
+    Store.saveSwaps(all);
+    recompute(); sw = { a: '', b: '', d1: 0, d2: 0, reason: '' }; viewSwaps(null, {}); toast('Swap applied to the roster');
+  }
+
+  /* ---------- IMPORT ---------- */
+  let pending = null;
+  function viewImport() {
+    const hist = Store.history();
+    setView('Daily roster update', `
+      <label class="drop" id="drop"><input type="file" id="file" accept="application/pdf" hidden><b>Drop the AIMS crew schedule PDF here</b><span class="muted">or click to choose · "Crew Schedule – Flight Details Narrow Format" · read in your browser, nothing is uploaded</span></label>
+      <div id="prev"></div>
+      <div class="card" style="margin-top:14px"><h3>Update history</h3>
+        ${hist.length ? `<div class="scroll"><table class="t"><thead><tr><th>When</th><th>Type</th><th>Source</th><th>Changes</th><th></th></tr></thead><tbody>
+        ${hist.map(h => `<tr><td class="mono" style="font-size:12px">${new Date(h.at).toLocaleString()}</td><td>${h.type === 'swap' ? 'Swap' : h.type === 'rollback' ? 'Rollback' : 'PDF import'}${h.override ? ' <span class="sev VIOLATION">override</span>' : ''}</td><td>${esc(h.source || '')}</td><td><a href="#" data-hc="${h.id}">${(h.changes || []).length} change(s)</a></td><td>${h.snapshot ? `<button class="btn sm" data-rb="${h.id}">Undo (restore before)</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No updates yet.</div>'}
+      </div>`);
+    const drop = $('#drop'), file = $('#file');
+    file.onchange = () => file.files[0] && handlePdf(file.files[0]);
+    ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+    drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) handlePdf(f); });
+    document.querySelectorAll('[data-hc]').forEach(a => a.onclick = e => { e.preventDefault(); const h = hist.find(x => x.id === a.dataset.hc); openDrawer('Changes', esc(h.source || ''), changesTable(h.changes || [])); });
+    document.querySelectorAll('[data-rb]').forEach(b => b.onclick = async () => {
+      const h = hist.find(x => x.id === b.dataset.rb);
+      if (!(await ask('Restore the roster as it was before this update? Later updates will be undone too.', 'Restore'))) return;
+      const cur = R; Store.saveRoster(h.snapshot);
+      Store.addHistory({ type: 'rollback', source: 'Restored state before ' + new Date(h.at).toLocaleString(), changes: FTL.diff(cur, h.snapshot), snapshot: cur });
+      recompute(); viewImport(); toast('Roster restored');
+    });
+  }
+  async function handlePdf(f) {
+    const el = $('#prev');
+    el.innerHTML = '<div class="card" style="margin-top:14px">Reading PDF…</div>';
+    try {
+      if (!window.pdfjsLib) throw new Error('PDF engine not loaded (check your internet connection).');
+      const nr = await AIMSParser.parseFile(f);
+      if (!nr.crews.length) throw new Error('No crew rows found. Is this the "Flight Details – Narrow Format" export?');
+      const ev = FTL.evaluate(nr, S);
+      const mism = nr.crews.filter(c => { const b = c.acts.reduce((s, a) => s + a.block, 0); const [h, m] = c.aimsBlock.split(':').map(Number); return b !== h * 60 + m; });
+      const changes = R ? FTL.diff(R, nr) : [];
+      const samePeriod = R && R.period.from === nr.period.from;
+      pending = { nr, changes };
+      el.innerHTML = `<div class="card" style="margin-top:14px"><h3>Preview — ${esc(f.name)}</h3>
+        <div class="grid k4" style="margin-bottom:14px">
+          ${kpi(nr.crews.length, 'Pilots read', `${nr.crews.filter(c => c.rank === 'CP').length} Captains · ${nr.crews.filter(c => c.rank === 'FO').length} First Officers`)}
+          ${kpi(`${nr.period.from.slice(8)}/${nr.period.from.slice(5, 7)}–${nr.period.to.slice(8)}/${nr.period.to.slice(5, 7)}`, 'Period', nr.timesUTC ? 'times in UTC' : 'time basis not found')}
+          ${kpi(mism.length ? mism.length : '✓', 'Block check vs AIMS', mism.length ? 'pilot(s) differ — check before applying' : 'all totals match', mism.length ? 'alert' : '')}
+          ${kpi(samePeriod ? changes.length : 'new', 'Changes', samePeriod ? 'vs current roster' : 'different period: replaces roster')}
+          ${kpi(ev.alerts.filter(a => a.sev === 'VIOLATION').length, 'Violations', `${ev.alerts.length} alerts`, ev.alerts.some(a => a.sev === 'VIOLATION') ? 'alert' : '')}
+        </div>
+        ${mism.length ? `<p class="help" style="color:var(--red)">Block totals differ for: ${mism.map(c => esc(c.name)).join(', ')}</p>` : ''}
+        ${samePeriod ? changesTable(changes.slice(0, 200)) + (changes.length > 200 ? `<p class="help">…and ${changes.length - 200} more</p>` : '') : ''}
+        <div class="row" style="margin-top:14px"><button class="btn pri" id="apply">Apply update</button><button class="btn" id="cancel">Cancel</button></div></div>`;
+      $('#apply').onclick = () => {
+        const before = R;
+        Store.saveRoster(pending.nr);
+        Store.addHistory({ type: 'import', source: f.name, changes: pending.changes, snapshot: before });
+        pending = null; recompute(); toast('Roster updated'); location.hash = '#/dashboard';
+      };
+      $('#cancel').onclick = () => { pending = null; el.innerHTML = ''; };
+    } catch (e) {
+      console.error(e);
+      el.innerHTML = `<div class="card" style="margin-top:14px;border-color:#6b2c2c"><b style="color:var(--red)">Could not read this PDF</b><p class="help">${esc(e.message)}</p></div>`;
+    }
+  }
+
+  /* ---------- SETTINGS ---------- */
+  function viewSettings() {
+    const num = (k, l, h) => `<label class="f">${l}<input class="inp mono" type="number" step="any" data-k="${k}" value="${S[k]}">${h ? `<span class="help">${h}</span>` : ''}</label>`;
+    setView('Settings & rules', `
+      <div class="card"><h3>Duty definition</h3><div class="formgrid">
+        <label class="f">Home base<input class="inp mono" data-k="base" data-t="s" value="${esc(S.base)}"></label>
+        ${num('tzOffsetH', 'Local time offset (h)', 'ALG = +1')}
+        ${num('reportMin', 'Report before STD (min)')}${num('postMin', 'Release after STA (min)')}${num('dhPostMin', 'Release after positioning (min)')}
+        <label class="f">Standby<select class="inp" data-k="sbyIsDuty" data-t="b"><option value="true" ${S.sbyIsDuty ? 'selected' : ''}>counts as duty</option><option value="false" ${!S.sbyIsDuty ? 'selected' : ''}>does not count</option></select></label>
+      </div></div>
+      <div class="card" style="margin-top:14px"><h3>Limits</h3><div class="formgrid">
+        ${num('restBaseH', 'Min rest at base (h)')}${num('restAwayH', 'Min rest away from base (h)')}${num('warnMarginMin', 'Warning margin (min)')}
+        ${num('maxConsecDutyDays', 'Max consecutive duty days')}${num('minFridaysOff', 'Min Fridays off per roster')}
+        ${num('fdpBaseH', 'FDP base (h)')}${num('fdpPerSectorMin', 'FDP reduction per sector (min)')}${num('fdpFreeSectors', 'Sectors before reduction')}${num('fdpMinH', 'FDP minimum (h)')}
+        ${num('duty7MaxH', 'Max duty / 7 days (h)')}${num('duty28MaxH', 'Max duty / 28 days (h)')}${num('block28MaxH', 'Max block / 28 days (h)')}
+      </div></div>
+      <div class="card" style="margin-top:14px"><h3>Roster codes</h3><div class="formgrid">
+        <label class="f" style="grid-column:span 2">Day-off codes<input class="inp mono" data-k="offCodes" data-t="l" value="${esc(S.offCodes.join(', '))}"><span class="help">Count as days off (and for the Friday rule).</span></label>
+        <label class="f" style="grid-column:span 2">Neutral codes<input class="inp mono" data-k="neutralCodes" data-t="l" value="${esc(S.neutralCodes.join(', '))}"><span class="help">Neither duty nor day off. Every other code (VM, DGR, QT4, ESET, OWN…) counts as a duty day.</span></label>
+      </div></div>
+      <div class="card" style="margin-top:14px"><h3>Instructors &amp; training</h3><div class="formgrid">
+        <label class="f">Instructor title<input class="inp mono" data-k="instructorRole" data-t="s" value="${esc(S.instructorRole)}"></label>
+        <label class="f" style="grid-column:span 2">Simulator codes<input class="inp mono" data-k="simCodes" data-t="l" value="${esc(S.simCodes.join(', '))}"><span class="help">A code ending in I (SIMI) = instructor seat.</span></label>
+        <label class="f" style="grid-column:1/-1">Ground training codes<input class="inp mono" data-k="trainingCodes" data-t="l" value="${esc(S.trainingCodes.join(', '))}"></label>
+        <label class="f" style="grid-column:span 2">Medical codes<input class="inp mono" data-k="medicalCodes" data-t="l" value="${esc(S.medicalCodes.join(', '))}"></label>
+        <label class="f" style="grid-column:span 2">Codes left out of training<input class="inp mono" data-k="otherIgnore" data-t="l" value="${esc(S.otherIgnore.join(', '))}"></label>
+      </div>
+      <div class="help" style="margin:14px 0 8px">Pilots holding the ${esc(S.instructorRole)} qualification</div>
+      <div class="chips" id="instr">${R ? R.crews.filter(c => c.rank === 'CP').map(c => `<label class="chip ${isInstr(c.id) ? 'on' : ''}" style="display:flex;gap:6px;align-items:center"><input type="checkbox" value="${c.id}" ${isInstr(c.id) ? 'checked' : ''} style="margin:0">${esc(c.name)}</label>`).join('') : ''}</div></div>
+      <div class="row" style="margin-top:14px"><button class="btn pri" id="save">Save &amp; recalculate</button><button class="btn" id="def">Restore defaults</button><span style="flex:1"></span>
+        <button class="btn" id="exp">Export backup (JSON)</button><label class="btn">Import backup<input type="file" id="imp" accept="application/json" hidden></label><button class="btn bad" id="rst">Reset all data</button></div>`);
+    $('#save').onclick = () => {
+      const o = {};
+      document.querySelectorAll('[data-k]').forEach(el => { const k = el.dataset.k, t = el.dataset.t; o[k] = t === 's' ? el.value.trim() : t === 'b' ? el.value === 'true' : t === 'l' ? el.value.split(',').map(x => x.trim().toUpperCase()).filter(Boolean) : Number(el.value); });
+      const ib = document.querySelectorAll('#instr input'); if (ib.length) o.instructorIds = [...ib].filter(x => x.checked).map(x => x.value);
+      Store.saveSettings(o); recompute(); viewSettings(); toast('Settings saved — alerts recalculated');
+    };
+    $('#def').onclick = () => { Store.saveSettings({}); recompute(); viewSettings(); toast('Defaults restored'); };
+    $('#exp').onclick = () => download('q400-crew-backup.json', 'application/json', JSON.stringify(Store.exportAll()));
+    $('#imp').onchange = async e => { try { Store.importAll(JSON.parse(await e.target.files[0].text())); recompute(); toast('Backup imported'); viewSettings(); } catch (er) { toast('Invalid backup file'); } };
+    $('#rst').onclick = async () => { if (await ask('Delete the stored roster, history, swaps and settings? The sample roster will be loaded again.', 'Delete all')) { Store.reset(); recompute(); location.hash = '#/dashboard'; render(); } };
+  }
+
+  function download(name, type, data) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+
+  window.addEventListener('hashchange', render);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+  /* ---------- password lock ---------- */
+  const b64 = s => Uint8Array.from(atob(s), ch => ch.charCodeAt(0));
+  async function decryptRoster(pw) {
+    const E = window.ENC_ROSTER;
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64(E.salt), iterations: E.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(E.iv) }, key, b64(E.ct));
+    return JSON.parse(new TextDecoder().decode(pt));
+  }
+  function start() {
+    if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    $('#importBtn').onclick = () => { location.hash = '#/import'; };
+    recompute(); render();
+  }
+  function lock() {
+    const el = document.createElement('div');
+    el.className = 'lock';
+    el.innerHTML = `<form class="box" id="lockf" autocomplete="off"><div class="brand" style="padding:0 0 18px"><div class="mark">Q4</div><div><b>CHEF SECTEUR</b><small>Q400 · DHC-8-400 · ALG</small></div></div>
+      <label class="f">Password<input class="inp mono" id="lockpw" type="password" inputmode="numeric" autofocus style="font-size:18px;letter-spacing:3px"></label>
+      <div class="help" id="lockmsg" style="min-height:20px;margin:8px 0"></div><button class="btn pri" style="width:100%">Unlock</button></form>`;
+    document.body.appendChild(el);
+    $('#lockpw').focus();
+    $('#lockf').onsubmit = async e => {
+      e.preventDefault();
+      const msg = $('#lockmsg'); msg.style.color = ''; msg.textContent = 'Checking…';
+      try {
+        window.SAMPLE_ROSTER = await decryptRoster($('#lockpw').value);
+        el.remove(); start();
+      } catch (er) { msg.style.color = 'var(--red)'; msg.textContent = 'Wrong password.'; $('#lockpw').select(); }
+    };
+  }
+  document.addEventListener('DOMContentLoaded', () => { if (window.ENC_ROSTER) lock(); else start(); });
+})();
