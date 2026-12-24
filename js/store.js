@@ -25,6 +25,14 @@
     addSwap(s) { const all = Store.swaps(); all.unshift(Object.assign({ id: uid(), created: new Date().toISOString(), status: 'pending' }, s)); Store.saveSwaps(all); },
     exportAll() { return { roster: Store.roster(), settings: get(K.settings, {}), history: Store.history(), swaps: Store.swaps(), exported: new Date().toISOString() }; },
     importAll(o) { if (o.roster) set(K.roster, o.roster); if (o.settings) set(K.settings, o.settings); if (o.history) set(K.history, o.history); if (o.swaps) set(K.swaps, o.swaps); },
+    /* New roster replaces everything that belonged to the old one. Settings are kept. */
+    replaceRoster(r, source, summary) {
+      set(K.roster, r);
+      set(K.swaps, []);
+      set(K.history, [{ id: uid(), at: new Date().toISOString(), type: 'import', source, changes: [], summary }]);
+      const st = get(K.settings, {});
+      if (st.memo) { delete st.memo.ref; set(K.settings, st); }
+    },
     reset() { Object.values(K).forEach(k => { delete mem[k]; try { localStorage.removeItem(k); } catch (e) {} }); }
   };
   root.Store = Store;

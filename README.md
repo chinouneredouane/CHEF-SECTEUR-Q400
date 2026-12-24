@@ -30,6 +30,19 @@ A web app for planning and checking the DHC-8-400 (Q400) pilot roster. It reads 
 - Pilots are shown as Captain or First Officer. TRI/TRE instructors: KADDECHE, TOUAZI, SOUCI, ZABI, DJEMLI. The list is editable in Settings.
 - RLH and ROFF are days off. AVLB, EOS and TEMP are neutral: neither duty nor day off. Every other code (VM, DGR, QT4, ESET, OWN, …) counts as a duty day.
 
+## Daily roster update
+
+Importing a new AIMS PDF **replaces the roster completely**. The old duties, swap requests and update history are erased, and every page (dashboard, roster, rotations, alerts, training, audit) is rebuilt from the new PDF. Settings and the TRI/TRE list are kept. Before you confirm, the preview shows the pilots read, the block-hour check against AIMS and the changes compared with the current roster.
+
+## Offline use
+
+The app works without internet once it has been opened online one time on a device:
+
+- Every file is cached on the device by a service worker (`sw.js`): the pages, the PDF reader (pdf.js), the PDF export tools (jsPDF) and the fonts, all bundled in `vendor/`.
+- **Install it** like an app: on a phone, open the site and choose *Add to Home Screen* (Safari) or *Install app* (Chrome); on a computer, use the install icon in the address bar.
+- Offline you can unlock, browse, import a new PDF and export PDFs. An "Offline" badge shows in the top bar.
+- After a change is pushed to GitHub, the next visit while online loads the new version. Raise `VERSION` in `sw.js` when you add files.
+
 ## Run locally
 
 ```bash
@@ -76,6 +89,10 @@ All reading and writing goes through `js/store.js`. To share one roster between 
 
 ```
 index.html            app shell
+sw.js                 offline cache (service worker)
+manifest.webmanifest  install as an app
+vendor/               pdf.js, jsPDF, AutoTable and fonts (bundled for offline use)
+icons/                app icons
 css/app.css           design
 js/parser.js          AIMS PDF → roster (browser + Node)
 js/rules.js           FTL rules, rotations, diff, swap engine (browser + Node)

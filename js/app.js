@@ -768,11 +768,11 @@
   function viewImport() {
     const hist = Store.history();
     setView('Daily roster update', `
-      <label class="drop" id="drop"><input type="file" id="file" accept="application/pdf" hidden><b>Drop the AIMS crew schedule PDF here</b><span class="muted">or click to choose · "Crew Schedule – Flight Details Narrow Format" · read in your browser, nothing is uploaded</span></label>
+      <label class="drop" id="drop"><input type="file" id="file" accept="application/pdf" hidden><b>Drop the new AIMS crew schedule PDF here</b><span class="muted">or click to choose · "Crew Schedule – Flight Details Narrow Format" · the new roster replaces the current one completely · read on this device, nothing is uploaded</span></label>
       <div id="prev"></div>
       <div class="card" style="margin-top:14px"><h3>Update history</h3>
         ${hist.length ? `<div class="scroll"><table class="t"><thead><tr><th>When</th><th>Type</th><th>Source</th><th>Changes</th><th></th></tr></thead><tbody>
-        ${hist.map(h => `<tr><td class="mono" style="font-size:12px">${new Date(h.at).toLocaleString()}</td><td>${h.type === 'swap' ? 'Swap' : h.type === 'rollback' ? 'Rollback' : 'PDF import'}${h.override ? ' <span class="sev VIOLATION">override</span>' : ''}</td><td>${esc(h.source || '')}</td><td><a href="#" data-hc="${h.id}">${(h.changes || []).length} change(s)</a></td><td>${h.snapshot ? `<button class="btn sm" data-rb="${h.id}">Undo (restore before)</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No updates yet.</div>'}
+        ${hist.map(h => `<tr><td class="mono" style="font-size:12px">${new Date(h.at).toLocaleString()}</td><td>${h.type === 'swap' ? 'Swap' : h.type === 'rollback' ? 'Rollback' : 'PDF import'}${h.override ? ' <span class="sev VIOLATION">override</span>' : ''}</td><td>${esc(h.source || '')}</td><td>${h.summary ? esc(h.summary) : `<a href="#" data-hc="${h.id}">${(h.changes || []).length} change(s)</a>`}</td><td>${h.snapshot ? `<button class="btn sm" data-rb="${h.id}">Undo (restore before)</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No updates yet.</div>'}
       </div>`);
     const drop = $('#drop'), file = $('#file');
     file.onchange = () => file.files[0] && handlePdf(file.files[0]);
@@ -810,12 +810,14 @@
         </div>
         ${mism.length ? `<p class="help" style="color:var(--red)">Block totals differ for: ${mism.map(c => esc(c.name)).join(', ')}</p>` : ''}
         ${samePeriod ? changesTable(changes.slice(0, 200)) + (changes.length > 200 ? `<p class="help">…and ${changes.length - 200} more</p>` : '') : ''}
-        <div class="row" style="margin-top:14px"><button class="btn pri" id="apply">Apply update</button><button class="btn" id="cancel">Cancel</button></div></div>`;
-      $('#apply').onclick = () => {
-        const before = R;
-        Store.saveRoster(pending.nr);
-        Store.addHistory({ type: 'import', source: f.name, changes: pending.changes, snapshot: before });
-        pending = null; recompute(); toast('Roster updated'); location.hash = '#/dashboard';
+        <div class="row" style="margin-top:14px"><button class="btn pri" id="apply">Replace roster with this PDF</button><button class="btn" id="cancel">Cancel</button></div></div>`;
+      $('#apply').onclick = async () => {
+        if (R && !(await ask(`Replace the current roster (${fmtDate(0)}–${fmtDate(R.period.days - 1)}/${R.period.to.slice(0, 4)}, ${R.crews.length} pilots) with ${f.name}?\n\nAll old roster data will be erased: duties, swap requests and update history. Your settings and instructor list are kept.`, 'Replace roster'))) return;
+        const n = pending.nr;
+        Store.replaceRoster(n, f.name, `${n.crews.length} pilots · ${n.period.from} to ${n.period.to}${samePeriod ? ` · ${pending.changes.length} changes vs previous` : ''}`);
+        pending = null;
+        rf = { rank: 'ALL', q: '', onlyAlerts: false, hl: '' }; af = { sev: 'ALL', rule: 'ALL' }; tf = { cat: 'ALL', p: '' }; sw = { a: '', b: '', d1: 0, d2: 0, reason: '' };
+        recompute(); toast(`New roster loaded: ${n.crews.length} pilots`); location.hash = '#/roster';
       };
       $('#cancel').onclick = () => { pending = null; el.innerHTML = ''; };
     } catch (e) {
@@ -881,7 +883,9 @@
     return JSON.parse(new TextDecoder().decode(pt));
   }
   function start() {
-    if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('vendor/pdf.worker.min.js', location.href).href;
+    const net = () => { const el = $('#net'); if (el) { el.textContent = navigator.onLine ? '' : 'Offline'; el.style.display = navigator.onLine ? 'none' : ''; } };
+    addEventListener('online', net); addEventListener('offline', net); net();
     $('#importBtn').onclick = () => { location.hash = '#/import'; };
     recompute(); render();
   }
@@ -903,4 +907,12 @@
     };
   }
   document.addEventListener('DOMContentLoaded', () => { if (window.ENC_ROSTER) lock(); else start(); });
+  // Offline: cache every file of the app (works on https sites such as GitHub Pages)
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').then(reg => {
+        if (!navigator.serviceWorker.controller) reg.addEventListener('updatefound', () => { const w = reg.installing; w && w.addEventListener('statechange', () => { if (w.state === 'activated') toast('Ready to use offline'); }); });
+      }).catch(() => { /* not allowed here (e.g. inside a preview frame) */ });
+    });
+  }
 })();
