@@ -38,8 +38,8 @@ python3 -m http.server 8080
 ## Publish on GitHub Pages
 
 1. Push these files to `main`.
-2. In the repository, go to **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-3. The workflow in `.github/workflows/pages.yml` deploys on every push. The site will be at `https://chinouneredouane.github.io/chef-secteur-q400/`.
+2. In the repository, go to **Settings → Pages → Source: Deploy from a branch → main / (root)**.
+3. GitHub publishes the site again after every push. The site will be at `https://chinouneredouane.github.io/chef-secteur-q400/`.
 
 GitHub Pages from a **private** repository needs a paid GitHub plan (Pro, Team or Enterprise). Even then the website itself is public to anyone with the link, unless the account is on GitHub Enterprise Cloud with private Pages. Alternative: download the repository and open `index.html` locally, or run it with `python3 -m http.server`.
 
