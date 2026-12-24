@@ -7,6 +7,8 @@
 <meta name="claude:search" content="Chef Secteur Q400: a crew scheduling console for a Q400 pilot roster. Import an AIMS crew schedule PDF, browse a month roster grid, see who flies each rotation, check rest and duty limits and simulate crew swaps with alerts. Dark operations-room dashboard style.">
 <link rel="stylesheet" href="css/app.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
 </head>
 <body>
 <div class="app">
@@ -18,6 +20,7 @@
       <a href="#/pairings" data-r="pairings"><span class="ic">⇢</span>Rotations</a>
       <a href="#/alerts" data-r="alerts"><span class="ic">!</span>Alerts<span class="cnt" id="navAlerts"></span></a>
       <a href="#/training" data-r="training"><span class="ic">✦</span>Training</a>
+      <a href="#/audit" data-r="audit"><span class="ic">▤</span>Audit</a>
       <a href="#/swaps" data-r="swaps"><span class="ic">⇄</span>Swaps<span class="cnt" id="navSwaps"></span></a>
       <a href="#/import" data-r="import"><span class="ic">⤓</span>Update</a>
       <a href="#/settings" data-r="settings"><span class="ic">⚙</span>Settings</a>
@@ -25,7 +28,7 @@
     <div class="foot">Times in UTC (Z) · LT = UTC+1</div>
   </aside>
   <div class="main">
-    <header class="top"><div><h1 id="title">Dashboard</h1><div class="meta" id="meta"></div></div><span class="sp"></span><button class="btn pri" id="importBtn">Import PDF</button></header>
+    <header class="top"><div><h1 id="title">Dashboard</h1><div class="meta" id="meta"></div></div><span class="sp"></span><input class="inp" id="gsearch" list="gpilots" placeholder="Search pilot by name or ID" autocomplete="off" style="width:260px"><datalist id="gpilots"></datalist><button class="btn pri" id="importBtn">Import PDF</button></header>
     <main class="view" id="view"></main>
   </div>
 </div>

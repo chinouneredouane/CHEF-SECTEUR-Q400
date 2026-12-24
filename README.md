@@ -13,6 +13,8 @@ A web app for planning and checking the DHC-8-400 (Q400) pilot roster. It reads 
 | **Pilot page** | Block, duty, duty days, days off, Fridays off, a month timeline, alerts and the pilots they fly with most. |
 | **Alerts** | Rest, FDP, rolling duty and block hours, consecutive duty days and Friday off. Each alert shows its calculation. Exports to CSV. |
 | **Training** | Flights with a training code (`I` instruction, `C` check, `L` line training, `E` examination; upper case = instructor/examiner, lower case = trainee), SIM/SIMI sessions, ground training (QT4, ESET, ED, PER4, DGR, CRM, TCAS, PBN, CARA, MELC, PCFM, SUR1, SUR9…), medical (VM) and other codes. Shows training load per day, each TRI/TRE's workload, and the crew who flew each training flight together. |
+| **Pilot search** | Type a name or staff ID in the top bar to open that pilot's full schedule. **Export schedule PDF** gives a landscape A4 schedule: report, STD, STA and release in Z and LT, block, FDP, training codes and alerts. |
+| **Sector audit** | A report for the Chief Pilot: summary, automatic observations, Captain and F/O utilisation, rule compliance, violations to correct, TRI/TRE training workload and a per-pilot table, with a signature block. **Export audit PDF** creates the A4 report. |
 | **Swaps** | A pilot asks to exchange one or more days with another pilot of the same rank and aircraft type. The app runs the swap on both rosters first and shows each new or cleared alert. A request can be saved as pending, approved or rejected. Approving a swap that creates a violation needs an explicit override, which is logged. |
 | **Settings** | Every limit and roster code can be edited. Backup export and import as JSON. |
 

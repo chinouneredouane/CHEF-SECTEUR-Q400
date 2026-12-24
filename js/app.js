@@ -22,6 +22,7 @@
     const n = $('#navAlerts'); if (n) { n.textContent = v; n.style.display = v ? '' : 'none'; }
     const pend = Store.swaps().filter(s => s.status === 'pending').length;
     const ns = $('#navSwaps'); if (ns) { ns.textContent = pend; ns.style.display = pend ? '' : 'none'; ns.style.background = 'var(--yel-d)'; ns.style.color = 'var(--yel)'; }
+    setupSearch();
     $('#meta').textContent = `${fmtDate(0)} – ${fmtDate(R.period.days - 1)} · ${R.crews.length} pilots · ${R.source}`;
   }
 
@@ -70,7 +71,7 @@
   const worstSev = list => !list ? null : list.some(a => a.sev === 'VIOLATION') ? 'VIOLATION' : list.some(a => a.sev === 'AT LIMIT') ? 'LIMIT' : 'WARNING';
 
   /* ---------- router ---------- */
-  const routes = { dashboard: viewDashboard, roster: viewRoster, crew: viewCrew, pairings: viewPairings, alerts: viewAlerts, training: viewTraining, swaps: viewSwaps, import: viewImport, settings: viewSettings };
+  const routes = { dashboard: viewDashboard, roster: viewRoster, crew: viewCrew, pairings: viewPairings, alerts: viewAlerts, training: viewTraining, audit: viewAudit, swaps: viewSwaps, import: viewImport, settings: viewSettings };
   function parseHash() {
     const h = location.hash.replace(/^#\/?/, '') || 'dashboard';
     const [path, q] = h.split('?'); const [name, arg] = path.split('/');
@@ -228,7 +229,7 @@
     const top = Object.entries(partners).sort((a, b) => b[1] - a[1]).slice(0, 8);
     const days = [...Array(R.period.days).keys()];
     setView(c.name, `
-      <div class="row" style="margin-bottom:14px">${rankPill(c.rank, c.id)}<span class="mono muted">ID ${c.id} · ${c.type} · AIMS block ${c.aimsBlock}${HM(st.blockMin) !== c.aimsBlock.replace(/^0/, '') ? ' <span class="sev VIOLATION">≠ parsed ' + HM(st.blockMin) + '</span>' : ''}</span><span style="flex:1"></span><a class="btn" href="#/swaps?a=${id}">Request swap</a><a class="btn" href="#/roster?hl=">Back to roster</a></div>
+      <div class="row" style="margin-bottom:14px">${rankPill(c.rank, c.id)}<span class="mono muted">ID ${c.id} · ${c.type} · AIMS block ${c.aimsBlock}${HM(st.blockMin) !== c.aimsBlock.replace(/^0/, '') ? ' <span class="sev VIOLATION">≠ parsed ' + HM(st.blockMin) + '</span>' : ''}</span><span style="flex:1"></span><button class="btn pri" id="pdfPilot">Export schedule PDF</button><a class="btn" href="#/swaps?a=${id}">Request swap</a><a class="btn" href="#/roster?hl=">Back to roster</a></div>
       <div class="grid k4">
         ${kpi(HM(st.blockMin), 'Block hours', `${st.flightDuties} flight duties · ${st.sectors} sectors`)}
         ${kpi(HM(st.dutyMin), 'Duty hours', `report ${S.reportMin}′ / release ${S.postMin}′${S.sbyIsDuty ? ' · SBY incl.' : ''}`)}
@@ -248,6 +249,7 @@
         </div>
       </div>`);
     document.querySelectorAll('.tl .d').forEach(el => el.onclick = () => openDay(id, +el.dataset.d));
+    $('#pdfPilot').onclick = () => pilotPdf(id);
     bindAlertRows();
   }
 
@@ -290,6 +292,207 @@
     bindAlertRows();
   }
   function bindAlertRows() { document.querySelectorAll('tr[data-crew]').forEach(tr => tr.onclick = () => openDay(tr.dataset.crew, +tr.dataset.day)); }
+
+  /* ---------- PILOT SEARCH ---------- */
+  function findPilot(q) {
+    q = (q || '').trim().toLowerCase(); if (!q) return null;
+    const m = q.match(/\((\d{4,6})\)/); if (m) q = m[1];
+    return R.crews.find(c => c.id === q) || R.crews.find(c => c.name.toLowerCase() === q) || R.crews.find(c => (c.name + ' ' + c.id).toLowerCase().includes(q)) || null;
+  }
+  function setupSearch() {
+    const inp = $('#gsearch'), dl = $('#gpilots'); if (!inp || !R) return;
+    dl.innerHTML = R.crews.map(c => `<option value="${esc(c.name)} (${c.id})">${RANK[c.rank] || c.rank}${isInstr(c.id) ? ' · ' + esc(S.instructorRole) : ''}</option>`).join('');
+    const go = () => { const c = findPilot(inp.value); if (c) { inp.value = ''; inp.blur(); location.hash = '#/crew/' + c.id; } else if (inp.value.trim()) toast('No pilot matches "' + inp.value.trim() + '"'); };
+    inp.onchange = () => { if (findPilot(inp.value) && /\(\d+\)$/.test(inp.value)) go(); };
+    inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); go(); } };
+  }
+
+  /* ---------- PDF helpers (jsPDF + AutoTable) ---------- */
+  const pdfTxt = v => String(v == null ? '' : v).replace(/→/g, '->').replace(/↳/g, '>').replace(/⇄/g, '<->').replace(/[–—]/g, '-').replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/′/g, "'").replace(/[^\x00-\xFF]/g, '');
+  function newPdf(title, sub, orient = 'p') {
+    if (!window.jspdf || !window.jspdf.jsPDF) { toast('PDF engine not loaded (check internet connection)'); return null; }
+    const doc = new window.jspdf.jsPDF({ orientation: orient, unit: 'mm', format: 'a4' });
+    const W = doc.internal.pageSize.getWidth();
+    doc.setFillColor(18, 28, 41); doc.rect(0, 0, W, 24, 'F');
+    doc.setFillColor(244, 183, 62); doc.roundedRect(10, 6, 12, 12, 2, 2, 'F');
+    doc.setTextColor(26, 18, 5); doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text('Q4', 16, 13.6, { align: 'center' });
+    doc.setTextColor(255, 255, 255); doc.setFontSize(14); doc.text(pdfTxt(title), 26, 12);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(190, 205, 222); doc.text(pdfTxt(sub), 26, 18);
+    doc.text('CHEF SECTEUR Q400', W - 10, 12, { align: 'right' });
+    doc.text('Generated ' + new Date().toLocaleString('en-GB'), W - 10, 18, { align: 'right' });
+    doc.setTextColor(20, 20, 20);
+    return doc;
+  }
+  function pdfFooter(doc) {
+    const n = doc.getNumberOfPages(), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+    for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(120); doc.text(pdfTxt(`Source: ${R.source} · times UTC (LT = UTC+${S.tzOffsetH}) · report ${S.reportMin} min / release ${S.postMin} min`), 10, H - 6); doc.text(`Page ${i} / ${n}`, W - 10, H - 6, { align: 'right' }); }
+  }
+  const TBL = { theme: 'grid', styles: { font: 'helvetica', fontSize: 8, cellPadding: 1.6, lineColor: [210, 216, 225], lineWidth: 0.1 }, headStyles: { fillColor: [33, 50, 73], textColor: 255, fontStyle: 'bold' }, alternateRowStyles: { fillColor: [246, 248, 251] }, margin: { left: 10, right: 10 } };
+  const sevColor = { VIOLATION: [200, 40, 40], 'AT LIMIT': [170, 120, 0], WARNING: [40, 90, 170] };
+  function section(doc, y, title) {
+    if (y > doc.internal.pageSize.getHeight() - 30) { doc.addPage(); y = 16; }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(33, 50, 73); doc.text(pdfTxt(title), 10, y);
+    doc.setDrawColor(244, 183, 62); doc.setLineWidth(0.6); doc.line(10, y + 1.5, 40, y + 1.5); doc.setTextColor(20, 20, 20); doc.setFont('helvetica', 'normal');
+    return y + 5;
+  }
+  function kpiRow(doc, y, items) {
+    const W = doc.internal.pageSize.getWidth() - 20, w = W / items.length;
+    items.forEach(([v, l], i) => {
+      const x = 10 + i * w; doc.setDrawColor(210, 216, 225); doc.setLineWidth(0.2); doc.roundedRect(x + 1, y, w - 2, 16, 1.5, 1.5);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(20, 20, 20); doc.text(pdfTxt(v), x + 4, y + 7.5);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(100); doc.text(pdfTxt(l), x + 4, y + 12.5);
+    });
+    doc.setTextColor(20, 20, 20); return y + 21;
+  }
+  function savePdf(doc, name) {
+    pdfFooter(doc);
+    try { doc.save(name); toast('PDF downloaded: ' + name); }
+    catch (e) { try { window.open(doc.output('bloburl'), '_blank'); } catch (e2) { toast('Download blocked here. Open the app on GitHub to export.'); } }
+  }
+
+  /* ---------- PILOT SCHEDULE PDF ---------- */
+  function scheduleRows(c) {
+    const rows = [];
+    for (let d = 0; d < R.period.days; d++) {
+      const ci = cellInfo(c, d), al = (ALIDX[c.id] && ALIDX[c.id][d]) || [];
+      const date = `${WD[dateOf(d).getUTCDay()]} ${fmtDate(d)}`;
+      const note = al.map(a => `${a.sev}: ${a.rule} (${a.msg})`).join('; ');
+      if (ci.acts.length) {
+        ci.acts.forEach(a => {
+          const isF = a.kind === 'FLT';
+          const rep = isF ? new Date(Date.parse(a.start) - S.reportMin * 6e4).toISOString() : a.start;
+          const rel = a.end ? new Date(Date.parse(a.end) + (isF ? (a.dh ? S.dhPostMin : S.postMin) : 0) * 6e4).toISOString() : null;
+          const fdp = isF && a.end && !a.dh ? HM((Date.parse(a.end) - Date.parse(rep)) / 6e4) : '';
+          const tr = a.mark ? ` [${S.flightMarks[a.mark.toUpperCase()] || a.mark} ${a.mark === a.mark.toUpperCase() ? 'instr.' : 'trainee'}]` : '';
+          rows.push({ date, act: (isF ? a.flt + (a.dh ? ' DH' : '') : a.kind) + tr, route: a.route.join('-'), rep: `${hhmm(rep)} / ${lt(rep)}`, std: hhmm(a.start), sta: hhmm(a.end) + (a.end && dayIdx(a.end) !== d ? ' +1' : ''), rel: rel ? `${hhmm(rel)} / ${lt(rel)}` : '', blk: a.block ? HM(a.block) : '', fdp, note, cls: ci.cls, fri: isFri(d), sev: al[0] && al[0].sev });
+        });
+      } else {
+        const txt = ci.cls === 'cont' ? `(arrival ${ci.b})` : c.codes[d] === '/' ? '(after late arrival)' : (c.codes[d] || '-');
+        rows.push({ date, act: txt, route: '', rep: '', std: '', sta: '', rel: '', blk: '', fdp: '', note, cls: ci.cls, fri: isFri(d), sev: al[0] && al[0].sev });
+      }
+    }
+    return rows;
+  }
+  function pilotPdf(id) {
+    const c = crew(id), st = EV.stats[id];
+    const doc = newPdf(`${c.name} - ${RANK[c.rank] || c.rank}${isInstr(id) ? ' ' + S.instructorRole : ''}`, `ID ${c.id} · ${c.type} · Schedule ${fmtDate(0)} to ${fmtDate(R.period.days - 1)}/${R.period.to.slice(0, 4)}`, 'l');
+    if (!doc) return;
+    let y = kpiRow(doc, 30, [[HM(st.blockMin), 'Block hours'], [HM(st.dutyMin), 'Duty hours'], [String(st.flightDuties), 'Flight duties'], [String(st.sectors), 'Sectors'], [String(st.dutyDays), 'Duty days'], [String(st.daysOff), 'Days off'], [st.fridaysOff.length ? st.fridaysOff.map(x => String(x).padStart(2, '0')).join(', ') : 'none', 'Fridays off'], [String(EV.alerts.filter(a => a.crewId === id).length), 'Alerts']]);
+    const rows = scheduleRows(c);
+    const fill = { flt: [225, 240, 250], dh: [235, 244, 250], sby: [237, 232, 252], sim: [222, 246, 238], gnd: [252, 236, 222], cont: [240, 246, 250] };
+    doc.autoTable(Object.assign({}, TBL, { startY: y,
+      head: [['Date', 'Activity', 'Route', 'Report Z / LT', 'STD Z', 'STA Z', 'Release Z / LT', 'Block', 'FDP', 'Alerts']],
+      body: rows.map(r => [r.date, r.act, r.route, r.rep, r.std, r.sta, r.rel, r.blk, r.fdp, r.note].map(pdfTxt)),
+      columnStyles: { 0: { cellWidth: 20 }, 1: { cellWidth: 32, fontStyle: 'bold' }, 2: { cellWidth: 40 }, 9: { cellWidth: 62, fontSize: 7 } },
+      didParseCell: h => { if (h.section !== 'body') return; const r = rows[h.row.index]; if (fill[r.cls] && h.column.index <= 1) h.cell.styles.fillColor = fill[r.cls]; if (r.fri && h.column.index === 0) h.cell.styles.textColor = [180, 110, 0]; if (h.column.index === 9 && r.sev) h.cell.styles.textColor = sevColor[r.sev]; }
+    }));
+    savePdf(doc, `Schedule_${c.name.replace(/[^A-Za-z0-9]+/g, '_')}_${R.period.from.slice(0, 7)}.pdf`);
+  }
+
+  /* ---------- AUDIT ---------- */
+  function auditData() {
+    const cs = R.crews, st = EV.stats;
+    const by = r => cs.filter(c => c.rank === r);
+    const sum = (list, k) => list.reduce((s, c) => s + st[c.id][k], 0);
+    const avg = (list, k) => list.length ? sum(list, k) / list.length : 0;
+    const active = cs.filter(c => st[c.id].flightDuties > 0);
+    const rules = [...new Set(EV.alerts.map(a => a.rule))];
+    const matrix = rules.map(r => ({ rule: r, V: EV.alerts.filter(a => a.rule === r && a.sev === 'VIOLATION').length, L: EV.alerts.filter(a => a.rule === r && a.sev === 'AT LIMIT').length, W: EV.alerts.filter(a => a.rule === r && a.sev === 'WARNING').length }));
+    const viol = EV.alerts.filter(a => a.sev === 'VIOLATION');
+    const hist = Store.history(), swaps = Store.swaps();
+    const avgAll = avg(active, 'blockMin');
+    const low = active.filter(c => st[c.id].blockMin < avgAll * 0.6);
+    const top = [...cs].sort((a, b) => st[b.id].blockMin - st[a.id].blockMin).slice(0, 3);
+    const noFri = cs.filter(c => st[c.id].fridaysOff.length < S.minFridaysOff);
+    const sbyTotal = sum(cs, 'sby');
+    const inactive = cs.filter(c => st[c.id].flightDuties === 0);
+    const tr = { sim: TRN.filter(e => e.cat === 'Simulator').length, simi: TRN.filter(e => e.code === 'SIMI').length, flt: TRN.filter(e => e.cat === 'Flight').length, gnd: TRN.filter(e => e.cat === 'Ground training').length, med: TRN.filter(e => e.cat === 'Medical').length, trainees: new Set(TRN.filter(e => e.role === 'Trainee').map(e => e.crewId)).size };
+    const instr = cs.filter(c => isInstr(c.id)).map(c => { const m = TRN.filter(e => e.crewId === c.id); return { c, simi: m.filter(e => e.cat === 'Simulator' && e.role !== 'Trainee').length, fi: m.filter(e => e.cat === 'Flight' && e.role !== 'Trainee').length, gnd: m.filter(e => e.cat === 'Ground training').length, blk: st[c.id].blockMin }; });
+    const obs = [];
+    obs.push(viol.length ? `${viol.length} rule violation(s) found: ${[...new Set(viol.map(a => a.rule))].join(', ')}. Corrective action needed before the roster is final.` : 'No rule violation found with the current limits.');
+    const lim = EV.alerts.filter(a => a.sev === 'AT LIMIT').length; if (lim) obs.push(`${lim} duty/rest situation(s) exactly at the limit; there is no margin for delays.`);
+    if (noFri.length) obs.push(`${noFri.length} pilot(s) without the required Friday off: ${noFri.map(c => c.name).join(', ')}.`);
+    if (low.length) obs.push(`Low flying activity (below 60% of the active-pilot average of ${HM(avgAll)}): ${low.map(c => `${c.name} ${HM(st[c.id].blockMin)}`).join(', ')}.`);
+    if (inactive.length) obs.push(`No flight duty this period: ${inactive.map(c => c.name).join(', ')}.`);
+    obs.push(`Highest block hours: ${top.map(c => `${c.name} ${HM(st[c.id].blockMin)}`).join(', ')} (limit ${S.block28MaxH} h / 28 days).`);
+    obs.push(`${sbyTotal} standby duties planned (${(sbyTotal / Math.max(1, sum(cs, 'flightDuties') + sbyTotal) * 100).toFixed(0)}% of flight + standby duties).`);
+    obs.push(`Training: ${tr.sim} simulator sessions (${tr.simi} as instructor), ${tr.flt} check/instruction flight entries, ${tr.gnd} ground-training days, ${tr.trainees} pilot(s) under training.`);
+    if (hist.length) obs.push(`${hist.length} roster update(s) recorded (${hist.filter(h => h.type === 'import').length} PDF import, ${hist.filter(h => h.type === 'swap').length} swap${hist.some(h => h.override) ? ', including override approvals' : ''}).`);
+    if (swaps.length) obs.push(`Swap requests: ${swaps.filter(x => x.status === 'approved').length} approved, ${swaps.filter(x => x.status === 'rejected').length} rejected, ${swaps.filter(x => x.status === 'pending').length} pending.`);
+    return { cs, st, cp: by('CP'), fo: by('FO'), sum, avg, active, matrix, viol, obs, tr, instr, avgAll };
+  }
+  function viewAudit() {
+    const A = auditData(), st = A.st;
+    const cnt = sev => EV.alerts.filter(a => a.sev === sev).length;
+    setView('Sector audit', `
+      <div class="row" style="margin-bottom:14px"><div><b style="font-size:16px">Q400 sector audit · ${fmtDate(0)}–${fmtDate(R.period.days - 1)}/${R.period.to.slice(0, 4)}</b><div class="help">Report for the Chief Pilot: crew strength, utilisation, rule compliance and training.</div></div><span style="flex:1"></span>
+        <label class="f" style="flex-direction:row;align-items:center;gap:8px">Prepared by<input class="inp" id="aprep" value="${esc(S.preparedBy || 'Chef Secteur Q400')}" style="width:200px"></label>
+        <button class="btn pri" id="apdf">Export audit PDF</button></div>
+      <div class="grid k4">
+        ${kpi(A.cs.length, 'Pilots', `${A.cp.length} Captains (${A.cp.filter(c => isInstr(c.id)).length} ${S.instructorRole}) · ${A.fo.length} First Officers`)}
+        ${kpi(HM(A.sum(A.cs, 'blockMin')), 'Block hours', `Captain avg ${HM(A.avg(A.cp, 'blockMin'))} · F/O avg ${HM(A.avg(A.fo, 'blockMin'))}`)}
+        ${kpi(PAIRS.length, 'Flight duties', `${A.sum(A.cs, 'sby')} standby duties`)}
+        ${kpi(cnt('VIOLATION'), 'Violations', `${cnt('AT LIMIT')} at limit · ${cnt('WARNING')} warnings`, cnt('VIOLATION') ? 'alert' : '')}
+        ${kpi(TRN.length, 'Training events', `${A.tr.sim} SIM · ${A.tr.flt} check flights · ${A.tr.gnd} ground`)}
+      </div>
+      <div class="card" style="margin-top:14px"><h3>Observations</h3><ol style="margin:0;padding-left:20px;line-height:1.7">${A.obs.map(o => `<li>${esc(o)}</li>`).join('')}</ol></div>
+      <div class="grid g2" style="margin-top:14px">
+        <div class="card"><h3>Compliance by rule</h3>${A.matrix.length ? `<table class="t"><thead><tr><th>Rule</th><th>Violation</th><th>At limit</th><th>Warning</th></tr></thead><tbody>${A.matrix.map(m => `<tr><td>${esc(m.rule)}</td><td class="mono" style="color:${m.V ? 'var(--red)' : ''}">${m.V}</td><td class="mono">${m.L}</td><td class="mono">${m.W}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No alert.</div>'}
+          <p class="help">Limits: rest ${S.restBaseH} h at ${esc(S.base)} / ${S.restAwayH} h away · max ${S.maxConsecDutyDays} consecutive duty days · min ${S.minFridaysOff} Friday off · duty ${S.duty7MaxH} h/7 d, ${S.duty28MaxH} h/28 d · block ${S.block28MaxH} h/28 d.</p></div>
+        <div class="card"><h3>${esc(S.instructorRole)} workload</h3><table class="t"><thead><tr><th>Instructor</th><th>SIM instr.</th><th>Check flights</th><th>Ground</th><th>Block</th></tr></thead><tbody>${A.instr.map(x => `<tr><td>${esc(x.c.name)}</td><td class="mono">${x.simi}</td><td class="mono">${x.fi}</td><td class="mono">${x.gnd}</td><td class="mono">${HM(x.blk)}</td></tr>`).join('')}</tbody></table></div>
+      </div>
+      <div class="card" style="margin-top:14px"><h3>Violations</h3>${alertTable(A.viol, false)}</div>
+      <div class="card" style="margin-top:14px"><h3>Pilot utilisation</h3><div class="scroll"><table class="t"><thead><tr><th>Pilot</th><th>ID</th><th>Block</th><th>Duty</th><th>Flights</th><th>Duty days</th><th>Days off</th><th>Fridays off</th><th>SBY</th><th>SIM</th><th>Alerts</th></tr></thead><tbody>
+        ${A.cs.map(c => { const s = st[c.id], na = EV.alerts.filter(a => a.crewId === c.id), nv = na.filter(a => a.sev === 'VIOLATION').length; return `<tr class="click" onclick="location.hash='#/crew/${c.id}'"><td>${esc(c.name)}<div>${rankPill(c.rank, c.id)}</div></td><td class="mono">${c.id}</td><td class="mono">${HM(s.blockMin)}</td><td class="mono">${HM(s.dutyMin)}</td><td class="mono">${s.flightDuties}</td><td class="mono">${s.dutyDays}</td><td class="mono">${s.daysOff}</td><td class="mono" style="color:${s.fridaysOff.length < S.minFridaysOff ? 'var(--red)' : ''}">${s.fridaysOff.length}</td><td class="mono">${s.sby}</td><td class="mono">${s.sim}</td><td>${nv ? `<span class="sev VIOLATION">${nv}</span> ` : ''}<span class="dim mono">${na.length}</span></td></tr>`; }).join('')}
+      </tbody></table></div></div>`);
+    $('#aprep').onchange = e => { const o = Object.assign({}, Store.settings(), { preparedBy: e.target.value }); Store.saveSettings(o); S = Store.settings(); };
+    $('#apdf').onclick = () => auditPdf(A, $('#aprep').value);
+    bindAlertRows();
+  }
+  function auditPdf(A, preparedBy) {
+    const st = A.st;
+    const doc = newPdf('Q400 Sector Audit', `Roster ${fmtDate(0)} - ${fmtDate(R.period.days - 1)}/${R.period.to.slice(0, 4)} · To: Chief Pilot · From: ${preparedBy || 'Chef Secteur Q400'}`);
+    if (!doc) return;
+    const cnt = sev => EV.alerts.filter(a => a.sev === sev).length;
+    let y = section(doc, 32, '1. Summary');
+    y = kpiRow(doc, y, [[String(A.cs.length), `Pilots (${A.cp.length} CPT / ${A.fo.length} F/O)`], [HM(A.sum(A.cs, 'blockMin')), 'Block hours'], [String(PAIRS.length), 'Flight duties'], [String(cnt('VIOLATION')), 'Violations'], [String(cnt('AT LIMIT')), 'At limit'], [String(TRN.length), 'Training events']]);
+    y = section(doc, y + 2, '2. Observations');
+    doc.setFontSize(9);
+    A.obs.forEach((o, i) => { const lines = doc.splitTextToSize(pdfTxt(`${i + 1}. ${o}`), 188); if (y + lines.length * 4.2 > 280) { doc.addPage(); y = 16; } doc.text(lines, 12, y); y += lines.length * 4.2 + 1.2; });
+    y = section(doc, y + 3, '3. Crew strength & utilisation');
+    doc.autoTable(Object.assign({}, TBL, { startY: y,
+      head: [['', 'Pilots', 'Block total', 'Block avg', 'Block max', 'Block min', 'Duty days avg', 'Days off avg']],
+      body: [['Captains', A.cp], ['First Officers', A.fo], ['All', A.cs]].map(([l, L]) => { const b = L.map(c => st[c.id].blockMin); return [l, L.length, HM(A.sum(L, 'blockMin')), HM(A.avg(L, 'blockMin')), HM(Math.max(...b)), HM(Math.min(...b)), A.avg(L, 'dutyDays').toFixed(1), A.avg(L, 'daysOff').toFixed(1)]; })
+    }));
+    y = doc.lastAutoTable.finalY + 6;
+    y = section(doc, y, '4. Rule compliance');
+    doc.autoTable(Object.assign({}, TBL, { startY: y, head: [['Rule', 'Violation', 'At limit', 'Warning']], body: A.matrix.length ? A.matrix.map(m => [m.rule, m.V, m.L, m.W]) : [['No alert', '', '', '']],
+      didParseCell: h => { if (h.section === 'body' && h.column.index === 1 && +h.cell.raw > 0) h.cell.styles.textColor = sevColor.VIOLATION; } }));
+    y = doc.lastAutoTable.finalY + 2;
+    doc.setFontSize(7.5); doc.setTextColor(100);
+    doc.text(pdfTxt(`Limits applied: rest ${S.restBaseH} h at ${S.base} / ${S.restAwayH} h away; max ${S.maxConsecDutyDays} consecutive duty days; min ${S.minFridaysOff} Friday off; FDP ${S.fdpBaseH} h -${S.fdpPerSectorMin} min/sector after ${S.fdpFreeSectors}; duty ${S.duty7MaxH} h/7 d, ${S.duty28MaxH} h/28 d; block ${S.block28MaxH} h/28 d.`), 10, y + 3, { maxWidth: 190 });
+    doc.setTextColor(20);
+    y = section(doc, y + 11, '5. Violations to correct');
+    doc.autoTable(Object.assign({}, TBL, { startY: y, head: [['Pilot', 'Rank', 'Date', 'Rule', 'Detail', 'Calculation']],
+      body: A.viol.length ? A.viol.map(a => [a.name, (RANK[a.rank] || a.rank) + (isInstr(a.crewId) ? ' ' + S.instructorRole : ''), fmtDate(a.day), a.rule, a.msg, a.calc].map(pdfTxt)) : [['None', '', '', '', '', '']],
+      columnStyles: { 5: { fontSize: 7, cellWidth: 60 } } }));
+    y = doc.lastAutoTable.finalY + 6;
+    y = section(doc, y, '6. Training');
+    doc.autoTable(Object.assign({}, TBL, { startY: y, head: [[`${S.instructorRole} instructor`, 'SIM as instructor', 'Check / instruction flights', 'Ground training', 'Block']],
+      body: A.instr.map(x => [x.c.name, x.simi, x.fi, x.gnd, HM(x.blk)]).concat([[{ content: pdfTxt(`Totals: ${A.tr.sim} SIM sessions · ${A.tr.flt} check-flight entries · ${A.tr.gnd} ground days · ${A.tr.med} medical · ${A.tr.trainees} pilots under training`), colSpan: 5, styles: { fontStyle: 'italic' } }]]) }));
+    doc.addPage();
+    y = section(doc, 16, '7. Pilot utilisation');
+    doc.autoTable(Object.assign({}, TBL, { startY: y,
+      head: [['Pilot', 'Rank', 'ID', 'Block', 'Duty', 'Flights', 'Sectors', 'Duty days', 'Days off', 'Fridays off', 'SBY', 'SIM', 'Viol.', 'Alerts']],
+      body: A.cs.map(c => { const s = st[c.id], na = EV.alerts.filter(a => a.crewId === c.id); return [c.name, (c.rank === 'CP' ? 'CPT' : 'F/O') + (isInstr(c.id) ? ' TRI/TRE' : ''), c.id, HM(s.blockMin), HM(s.dutyMin), s.flightDuties, s.sectors, s.dutyDays, s.daysOff, s.fridaysOff.length, s.sby, s.sim, na.filter(a => a.sev === 'VIOLATION').length, na.length].map(pdfTxt); }),
+      styles: Object.assign({}, TBL.styles, { fontSize: 7.5 }),
+      didParseCell: h => { if (h.section === 'body' && h.column.index === 12 && +h.cell.raw > 0) h.cell.styles.textColor = sevColor.VIOLATION; } }));
+    y = doc.lastAutoTable.finalY + 16;
+    if (y > 260) { doc.addPage(); y = 30; }
+    doc.setFontSize(9); doc.text(pdfTxt(`Prepared by: ${preparedBy || 'Chef Secteur Q400'}`), 10, y); doc.text('Date: ' + new Date().toLocaleDateString('en-GB'), 10, y + 6);
+    doc.text('Signature:', 120, y); doc.setDrawColor(150); doc.line(140, y, 195, y);
+    savePdf(doc, `Q400_Sector_Audit_${R.period.from.slice(0, 7)}.pdf`);
+  }
 
   /* ---------- TRAINING ---------- */
   const CATS = ['Flight', 'Simulator', 'Ground training', 'Medical', 'Other code'];
