@@ -1,6 +1,6 @@
 {
-  "name": "CHEF SECTEUR Q400",
-  "short_name": "Chef Secteur",
+  "name": "Q400 CS · Chef Secteur",
+  "short_name": "Q400 CS",
   "description": "Q400 crew roster, flight-time alerts, training, swaps and sector audit",
   "start_url": "./index.html",
   "scope": "./",

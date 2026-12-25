@@ -1,4 +1,4 @@
-# CHEF SECTEUR Q400
+# Q400 CS · Chef Secteur
 
 A web app for planning and checking the DHC-8-400 (Q400) pilot roster. It reads the AIMS PDF export directly in the browser. It has no server and no build step, so it can be hosted free on GitHub Pages.
 
@@ -15,6 +15,7 @@ A web app for planning and checking the DHC-8-400 (Q400) pilot roster. It reads 
 | **Training** | Flights with a training code (`I` instruction, `C` check, `L` line training, `E` examination; upper case = instructor/examiner, lower case = trainee), SIM/SIMI sessions, ground training (QT4, ESET, ED, PER4, DGR, CRM, TCAS, PBN, CARA, MELC, PCFM, SUR1, SUR9…), medical (VM) and other codes. Shows training load per day, each TRI/TRE's workload, and the crew who flew each training flight together. |
 | **Pilot search** | Type a name or staff ID in the top bar to open that pilot's full schedule. **Export schedule PDF** gives a landscape A4 schedule: report, STD, STA and release in Z and LT, block, FDP, training codes and alerts. |
 | **Sector audit** | A report for the Chief Pilot: summary, automatic observations, Captain and F/O utilisation, rule compliance, violations to correct, TRI/TRE training workload and a per-pilot table, with a signature block. **Export audit PDF** creates the A4 report. |
+| **Simulator sessions** | Pilots in the simulator at the same time form one session: one TRI/TRE (SIMI) and two trainees (SIM). The trainees can be a Captain and a First Officer, two Captains or two First Officers. Sessions with no instructor, no trainee, one trainee or two instructors are flagged. They are counted per session, not per pilot, in Training, the dashboard and the audit memo. |
 | **Swaps** | A pilot asks to exchange one or more days with another pilot of the same rank and aircraft type. The app runs the swap on both rosters first and shows each new or cleared alert. A request can be saved as pending, approved or rejected. Approving a swap that creates a violation needs an explicit override, which is logged. |
 | **Settings** | Every limit and roster code can be edited. Backup export and import as JSON. |
 

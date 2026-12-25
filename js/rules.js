@@ -210,6 +210,39 @@
     return { roster: R, from: lo, to: hi };
   }
 
+  /* Simulator sessions: pilots in the simulator at the same time on the same day form one session.
+     Normal session = 1 instructor (code ending in I, e.g. SIMI) + 2 trainees
+     (Captain + First Officer, two Captains or two First Officers). */
+  function simSessions(roster, settings) {
+    const S = Object.assign({}, DEFAULTS, settings || {});
+    const items = [];
+    for (const c of roster.crews) for (const a of c.acts) {
+      if (!S.simCodes.includes(a.kind) || !a.end) continue;
+      items.push({ c, a, s: t(a.start), e: t(a.end), instr: /I$/.test(a.kind) });
+    }
+    items.sort((x, y) => x.s - y.s || x.e - y.e);
+    const sessions = [];
+    for (const it of items) {
+      // same session if it starts at the same time, or overlaps by more than half of the shorter slot
+      const g = sessions.find(ss => ss.day === it.a.day && (ss.s === it.s || (Math.min(ss.e, it.e) - Math.max(ss.s, it.s)) > 0.5 * Math.min(ss.e - ss.s, it.e - it.s)));
+      if (g) { g.items.push(it); g.s = Math.min(g.s, it.s); g.e = Math.max(g.e, it.e); }
+      else sessions.push({ day: it.a.day, s: it.s, e: it.e, items: [it] });
+    }
+    return sessions.map((ss, i) => {
+      const P = x => ({ id: x.c.id, name: x.c.name, rank: x.c.rank, code: x.a.kind, start: x.a.start, end: x.a.end });
+      const instructors = ss.items.filter(x => x.instr).map(P), trainees = ss.items.filter(x => !x.instr).map(P);
+      const cp = trainees.filter(x => x.rank === 'CP').length, fo = trainees.filter(x => x.rank === 'FO').length;
+      const crewType = trainees.length === 2 ? (cp === 1 ? 'Captain + First Officer' : cp === 2 ? 'Two Captains' : 'Two First Officers') : trainees.length === 1 ? (cp ? 'One Captain' : 'One First Officer') : trainees.length ? `${trainees.length} trainees` : '—';
+      const issues = [];
+      if (!instructors.length) issues.push('No instructor in the roster');
+      if (instructors.length > 1) issues.push(instructors.length === 2 ? 'Two instructors' : `${instructors.length} instructors`);
+      if (!trainees.length) issues.push('No trainee in the roster');
+      else if (trainees.length === 1) issues.push('Only one trainee');
+      else if (trainees.length > 2) issues.push(`${trainees.length} trainees`);
+      return { id: i + 1, day: ss.day, start: new Date(ss.s).toISOString(), end: new Date(ss.e).toISOString(), instructors, trainees, crewType, complete: !issues.length, issues };
+    });
+  }
+
   /* Training events: marked flights (I/C/L/E: upper case = instructor/examiner, lower case = trainee),
      simulator sessions, ground training codes and any other non-flying code. */
   function training(roster, settings) {
@@ -218,6 +251,8 @@
     const P = pairings(roster), pidx = new Map(P.map(p => [p.key, p]));
     const crewById = new Map(roster.crews.map(c => [c.id, c]));
     const ev = [];
+    const sess = simSessions(roster, S), sessOf = new Map();
+    sess.forEach(ss => [...ss.instructors, ...ss.trainees].forEach(x => sessOf.set(x.id + '|' + x.start, ss)));
     for (const c of roster.crews) {
       for (const a of c.acts) {
         if (a.kind === 'FLT' && a.mark) {
@@ -230,8 +265,10 @@
             role: up ? 'Instructor / examiner' : 'Trainee', partners: partnerMarks });
         } else if (S.simCodes.includes(a.kind)) {
           const isI = /I$/.test(a.kind);
+          const ss = sessOf.get(c.id + '|' + a.start);
+          const partners = ss ? [...ss.instructors, ...ss.trainees].filter(x => x.id !== c.id).map(x => ({ id: x.id, name: x.name, rank: x.rank, mark: /I$/.test(x.code) ? 'TRI' : '' })) : [];
           ev.push({ crewId: c.id, name: c.name, rank: c.rank, day: a.day, cat: 'Simulator', type: isI ? 'Simulator – instructor' : 'Simulator session', code: a.kind, start: a.start, end: a.end, route: [],
-            role: isI ? 'Instructor / examiner' : 'Trainee', partners: [] });
+            role: isI ? 'Instructor / examiner' : 'Trainee', partners, session: ss ? ss.id : null });
         }
       }
       c.codes.forEach((code, d) => {
@@ -246,6 +283,6 @@
     return ev;
   }
 
-  const api = { DEFAULTS, training, evaluate, pairings, diff, swap, daySig, fmtHM, sectors };
+  const api = { DEFAULTS, simSessions, training, evaluate, pairings, diff, swap, daySig, fmtHM, sectors };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTL = api;
 })(typeof window !== 'undefined' ? window : globalThis);

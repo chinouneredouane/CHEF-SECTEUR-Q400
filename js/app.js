@@ -7,7 +7,7 @@
   const DAY = 864e5;
   const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-  let R, S, EV, PAIRS, PAIRIDX, ALIDX, TRN = [];
+  let R, S, EV, PAIRS, PAIRIDX, ALIDX, TRN = [], SIMS = [];
 
   function recompute() {
     R = Store.roster(); S = Store.settings();
@@ -16,6 +16,7 @@
     PAIRS = FTL.pairings(R);
     PAIRIDX = new Map(PAIRS.map(p => [p.key, p]));
     TRN = FTL.training(R, S);
+    SIMS = FTL.simSessions(R, S);
     ALIDX = {};
     for (const a of EV.alerts) { (ALIDX[a.crewId] = ALIDX[a.crewId] || {}); (ALIDX[a.crewId][a.day] = ALIDX[a.crewId][a.day] || []).push(a); }
     const v = EV.alerts.filter(a => a.sev === 'VIOLATION').length;
@@ -115,7 +116,7 @@
         ${kpi(HM(tot('blockMin')), 'Block hours', `avg ${HM(tot('blockMin') / cs.length)} per pilot`)}
         ${kpi(PAIRS.length, 'Flight duties', `${tot('sectors')} pilot-sectors`)}
         ${kpi(cnt('VIOLATION'), 'Violations', `${cnt('AT LIMIT')} at limit · ${cnt('WARNING')} warnings`, cnt('VIOLATION') ? 'alert' : '', '#/alerts')}
-        ${kpi(TRN.length, 'Training events', `${TRN.filter(e => e.cat === 'Simulator').length} SIM · ${TRN.filter(e => e.cat === 'Flight').length} check/instruction flights`, '', '#/training')}
+        ${kpi(TRN.length, 'Training events', `${SIMS.length} SIM sessions · ${TRN.filter(e => e.cat === 'Flight' && e.role !== 'Trainee').length} check flights`, '', '#/training')}
         ${kpi(pend, 'Swap requests', 'pending approval', '', '#/swaps')}
       </div>
       <div class="grid g2" style="margin-top:14px">
@@ -315,7 +316,7 @@
     const W = doc.internal.pageSize.getWidth();
     doc.setFillColor(18, 28, 41); doc.rect(0, 0, W, 24, 'F');
     doc.setFillColor(244, 183, 62); doc.roundedRect(10, 6, 12, 12, 2, 2, 'F');
-    doc.setTextColor(26, 18, 5); doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text('Q4', 16, 13.6, { align: 'center' });
+    doc.setTextColor(26, 18, 5); doc.setFont('helvetica', 'bold'); doc.setFontSize(5.6); doc.text('Q400', 16, 11.6, { align: 'center' }); doc.setFontSize(7.5); doc.text('CS', 16, 16.2, { align: 'center' });
     doc.setTextColor(255, 255, 255); doc.setFontSize(14); doc.text(pdfTxt(title), 26, 12);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(190, 205, 222); doc.text(pdfTxt(sub), 26, 18);
     doc.text('CHEF SECTEUR Q400', W - 10, 12, { align: 'right' });
@@ -406,8 +407,8 @@
     const noFri = cs.filter(c => st[c.id].fridaysOff.length < S.minFridaysOff);
     const sbyTotal = sum(cs, 'sby');
     const inactive = cs.filter(c => st[c.id].flightDuties === 0);
-    const tr = { sim: TRN.filter(e => e.cat === 'Simulator').length, simi: TRN.filter(e => e.code === 'SIMI').length, flt: TRN.filter(e => e.cat === 'Flight').length, gnd: TRN.filter(e => e.cat === 'Ground training').length, med: TRN.filter(e => e.cat === 'Medical').length, trainees: new Set(TRN.filter(e => e.role === 'Trainee').map(e => e.crewId)).size };
-    const instr = cs.filter(c => isInstr(c.id)).map(c => { const m = TRN.filter(e => e.crewId === c.id); return { c, simi: m.filter(e => e.cat === 'Simulator' && e.role !== 'Trainee').length, fi: m.filter(e => e.cat === 'Flight' && e.role !== 'Trainee').length, gnd: m.filter(e => e.cat === 'Ground training').length, blk: st[c.id].blockMin }; });
+    const tr = { sim: SIMS.length, simOk: SIMS.filter(x => x.complete).length, simBad: SIMS.filter(x => !x.complete), simi: SIMS.filter(x => x.instructors.length).length, flt: TRN.filter(e => e.cat === 'Flight').length, gnd: TRN.filter(e => e.cat === 'Ground training').length, med: TRN.filter(e => e.cat === 'Medical').length, trainees: new Set(TRN.filter(e => e.role === 'Trainee').map(e => e.crewId)).size };
+    const instr = cs.filter(c => isInstr(c.id)).map(c => { const m = TRN.filter(e => e.crewId === c.id); return { c, simi: SIMS.filter(x => x.instructors.some(y => y.id === c.id)).length, fi: m.filter(e => e.cat === 'Flight' && e.role !== 'Trainee').length, gnd: m.filter(e => e.cat === 'Ground training').length, blk: st[c.id].blockMin }; });
     const obs = [];
     obs.push(viol.length ? `${viol.length} rule violation(s) found: ${[...new Set(viol.map(a => a.rule))].join(', ')}. Corrective action needed before the roster is final.` : 'No rule violation found with the current limits.');
     const lim = EV.alerts.filter(a => a.sev === 'AT LIMIT').length; if (lim) obs.push(`${lim} duty/rest situation(s) exactly at the limit; there is no margin for delays.`);
@@ -475,7 +476,10 @@
     P.push(`${Nw(sby, 'standby duty', 'standby duties')} ${sby === 1 ? 'is' : 'are'} planned, about ${Math.round(sby / Math.max(1, fl + sby) * 100)}% of all flying and standby duties.`);
     // training
     const tr = A.tr, busyI = [...A.instr].sort((a, b) => (b.simi + b.fi) - (a.simi + a.fi))[0];
-    if (TRN.length) P.push(`On the training side, the month includes ${pl(tr.sim, 'simulator session')}${tr.simi ? ` (${nw(tr.simi)} of them run by our own instructors)` : ''}, ${pl(Math.round(tr.fltI), 'check flight')} and ${pl(tr.gnd, 'ground-training day')}${tr.trainees ? `; ${pl(tr.trainees, 'pilot is', 'pilots are')} under training` : ''}.${busyI && (busyI.simi + busyI.fi) ? ` ${who(busyI.c)} carries the largest instruction load (${[busyI.simi ? pl(busyI.simi, 'simulator session') : '', busyI.fi ? pl(busyI.fi, 'check flight') : ''].filter(Boolean).join(' and ')}).` : ''}`);
+    if (TRN.length) {
+      const bad = tr.simBad.map(x => `${dShort(x.day)} at ${hhmm(x.start)}: ${x.issues[0].toLowerCase()}${x.trainees.length && !x.instructors.length ? ` (${andList(x.trainees.map(y => who(crew(y.id))))})` : x.instructors.length && !x.trainees.length ? ` (${andList(x.instructors.map(y => who(crew(y.id))))})` : ''}`);
+      P.push(`On the training side, the month includes ${pl(tr.sim, 'simulator session')}, ${tr.simOk === tr.sim ? 'all' : nw(tr.simOk)} of them complete with a ${S.instructorRole} and two trainees, ${pl(Math.round(tr.fltI), 'check flight')} and ${pl(tr.gnd, 'ground-training day')}${tr.trainees ? `; ${pl(tr.trainees, 'pilot is', 'pilots are')} under training` : ''}.${bad.length ? ` ${bad.length === 1 ? 'One session needs' : Nw(bad.length, 'session') + ' need'} checking: ${bad.join('; ')}.` : ''}${busyI && (busyI.simi + busyI.fi) ? ` ${who(busyI.c)} carries the largest instruction load (${[busyI.simi ? pl(busyI.simi, 'simulator session') : '', busyI.fi ? pl(busyI.fi, 'check flight') : ''].filter(Boolean).join(' and ')}).` : ''}`);
+    }
     // changes
     const hist = Store.history(), sw = Store.swaps().filter(x => x.status === 'approved');
     if (hist.length) P.push(`The roster has been updated ${hist.length === 1 ? 'once' : nw(hist.length) + ' times'} since it was first loaded${sw.length ? `, including ${pl(sw.length, 'approved crew swap')}` : ''}${hist.some(h => h.override) ? '; one or more swaps were approved by override and should be reviewed' : ''}.`);
@@ -522,8 +526,10 @@
           <h3 class="annex">Annex B — Points to correct</h3>
           ${A.viol.length ? `<table class="mt"><thead><tr><th>Pilot</th><th>Date</th><th>Rule</th><th>Detail</th></tr></thead><tbody>${A.viol.map(a => `<tr><td>${esc(who(crew(a.crewId)))}</td><td>${dShort(a.day)}</td><td>${esc(a.rule)}</td><td>${esc(a.msg)}<div class="calc">${esc(a.calc.replace(/:>/g, ':cont.'))}</div></td></tr>`).join('')}</tbody></table>` : '<p>None.</p>'}
           <h3 class="annex">Annex C — ${esc(S.instructorRole)} activity</h3>
-          <table class="mt"><thead><tr><th>Instructor</th><th>SIM as instructor</th><th>Check flights</th><th>Ground days</th><th>Block</th></tr></thead><tbody>${A.instr.map(x => `<tr><td>${esc(who(x.c))}</td><td>${x.simi}</td><td>${x.fi}</td><td>${x.gnd}</td><td>${HM(x.blk)}</td></tr>`).join('')}</tbody></table>
-          <h3 class="annex">Annex D — Pilot by pilot</h3>
+          <table class="mt"><thead><tr><th>Instructor</th><th>SIM sessions</th><th>Check flights</th><th>Ground days</th><th>Block</th></tr></thead><tbody>${A.instr.map(x => `<tr><td>${esc(who(x.c))}</td><td>${x.simi}</td><td>${x.fi}</td><td>${x.gnd}</td><td>${HM(x.blk)}</td></tr>`).join('')}</tbody></table>
+          <h3 class="annex">Annex D — Simulator sessions</h3>
+          <table class="mt"><thead><tr><th>Date</th><th>Time (Z)</th><th>Instructor</th><th>Trainees</th><th>Crew</th><th>Status</th></tr></thead><tbody>${SIMS.map(x => `<tr><td>${dShort(x.day)}</td><td>${hhmm(x.start)}–${hhmm(x.end)}</td><td>${esc(x.instructors.map(y => who(crew(y.id))).join(', ') || '—')}</td><td>${esc(x.trainees.map(y => who(crew(y.id))).join(', ') || '—')}</td><td>${esc(x.crewType)}</td><td class="${x.complete ? '' : 'bad'}">${x.complete ? 'Complete' : esc(x.issues.join(', '))}</td></tr>`).join('')}</tbody></table>
+          <h3 class="annex">Annex E — Pilot by pilot</h3>
           <table class="mt sm"><thead><tr><th>Pilot</th><th>ID</th><th>Block</th><th>Duty</th><th>Flights</th><th>Duty days</th><th>Days off</th><th>Fri. off</th><th>SBY</th><th>SIM</th><th>Points</th></tr></thead><tbody>
             ${A.cs.map(c => { const s = st[c.id], nv = A.viol.filter(a => a.crewId === c.id).length; return `<tr><td>${esc(who(c))}${isInstr(c.id) ? ` <span class="tr">${esc(S.instructorRole)}</span>` : ''}</td><td>${c.id}</td><td>${HM(s.blockMin)}</td><td>${HM(s.dutyMin)}</td><td>${s.flightDuties}</td><td>${s.dutyDays}</td><td>${s.daysOff}</td><td>${s.fridaysOff.length}</td><td>${s.sby}</td><td>${s.sim}</td><td class="${nv ? 'bad' : ''}">${nv || '–'}</td></tr>`; }).join('')}
           </tbody></table>
@@ -596,9 +602,14 @@
       body: A.viol.length ? A.viol.map(a => [who(crew(a.crewId)), dShort(a.day), a.rule, a.msg + '\n' + a.calc.replace(/:>/g, ':cont.')].map(pdfTxt)) : [['None', '', '', '']], columnStyles: { 3: { cellWidth: 92 } } }));
     y = doc.lastAutoTable.finalY + 9;
     sub(`C. ${S.instructorRole} activity`);
-    doc.autoTable(Object.assign({}, T2, { startY: y, head: [['Instructor', 'SIM as instructor', 'Check flights', 'Ground days', 'Block']], body: A.instr.map(x => [who(x.c), x.simi, x.fi, x.gnd, HM(x.blk)]) }));
+    doc.autoTable(Object.assign({}, T2, { startY: y, head: [['Instructor', 'SIM sessions', 'Check flights', 'Ground days', 'Block']], body: A.instr.map(x => [who(x.c), x.simi, x.fi, x.gnd, HM(x.blk)]) }));
     y = doc.lastAutoTable.finalY + 9;
-    sub('D. Pilot by pilot');
+    sub('D. Simulator sessions');
+    doc.autoTable(Object.assign({}, T2, { startY: y, head: [['Date', 'Time (Z)', 'Instructor', 'Trainees', 'Crew', 'Status']],
+      body: SIMS.length ? SIMS.map(x => [dShort(x.day), `${hhmm(x.start)}-${hhmm(x.end)}`, x.instructors.map(q => who(crew(q.id))).join(', ') || '-', x.trainees.map(q => who(crew(q.id))).join(', ') || '-', x.crewType, x.complete ? 'Complete' : x.issues.join(', ')].map(pdfTxt)) : [['None', '', '', '', '', '']],
+      didParseCell: h => { if (h.section === 'body' && h.column.index === 5 && h.cell.raw !== 'Complete') h.cell.styles.textColor = [190, 40, 40]; } }));
+    y = doc.lastAutoTable.finalY + 9;
+    sub('E. Pilot by pilot');
     doc.autoTable(Object.assign({}, T2, { startY: y, head: [['Pilot', 'ID', 'Block', 'Duty', 'Flights', 'Duty days', 'Days off', 'Fri. off', 'SBY', 'SIM', 'Points']],
       body: A.cs.map(c => { const s = st[c.id], nv = A.viol.filter(a => a.crewId === c.id).length; return [who(c) + (isInstr(c.id) ? ' (' + S.instructorRole + ')' : ''), c.id, HM(s.blockMin), HM(s.dutyMin), s.flightDuties, s.dutyDays, s.daysOff, s.fridaysOff.length, s.sby, s.sim, nv || '-'].map(pdfTxt); }),
       styles: Object.assign({}, T2.styles, { fontSize: 7.8 }),
@@ -624,6 +635,16 @@
         ${compact ? '' : `<td>${e.partners.map(x => `<a href="#/crew/${x.id}">${esc(shortName(x.name))}</a> <span class="dim mono">${RANK[x.rank] ? (x.rank === 'CP' ? 'CPT' : 'F/O') : ''}${x.mark ? ' ' + esc(x.mark) : ''}</span>`).join('<br>')}</td>`}</tr>`).join('')}
     </tbody></table></div>`;
   }
+  function simTable(list) {
+    if (!list.length) return '<div class="empty">No simulator session.</div>';
+    const nm = x => `<a href="#/crew/${x.id}">${esc(shortName(x.name))}</a> <span class="dim mono">${x.rank === 'CP' ? 'CPT' : 'F/O'}</span>`;
+    return `<div class="scroll"><table class="t"><thead><tr><th>#</th><th>Date</th><th>Time (Z)</th><th>Instructor (${esc(S.instructorRole)})</th><th>Trainee 1</th><th>Trainee 2</th><th>Crew</th><th>Status</th></tr></thead><tbody>
+      ${list.map(x => `<tr><td class="mono dim">${x.id}</td><td class="mono">${WD[dateOf(x.day).getUTCDay()]} ${fmtDate(x.day)}</td><td class="mono">${hhmm(x.start)}–${hhmm(x.end)}</td>
+        <td>${x.instructors.map(nm).join('<br>') || '<span class="sev AT LIMIT">none</span>'}</td><td>${x.trainees[0] ? nm(x.trainees[0]) : '<span class="dim">—</span>'}</td><td>${x.trainees.slice(1).map(nm).join('<br>') || '<span class="dim">—</span>'}</td>
+        <td>${esc(x.crewType)}</td><td>${x.complete ? '<span class="sev WARNING" style="background:#14372a;color:#5fd6a2">COMPLETE</span>' : x.issues.map(i => `<span class="sev AT LIMIT">${esc(i)}</span>`).join(' ')}</td></tr>`).join('')}
+    </tbody></table></div>
+    <p class="help">${list.filter(x => x.complete).length} complete · ${['Captain + First Officer', 'Two Captains', 'Two First Officers'].map(t => `${list.filter(x => x.crewType === t).length} ${t.toLowerCase()}`).join(' · ')}</p>`;
+  }
   let tf = { cat: 'ALL', p: '' };
   function viewTraining(_, params) {
     if (params.p != null) tf.p = params.p;
@@ -633,7 +654,7 @@
     const instr = R.crews.filter(c => isInstr(c.id));
     const iRow = c => {
       const mine = TRN.filter(e => e.crewId === c.id);
-      const simi = mine.filter(e => e.cat === 'Simulator' && e.role !== 'Trainee').length;
+      const simi = SIMS.filter(x => x.instructors.some(y => y.id === c.id)).length;
       const fi = mine.filter(e => e.cat === 'Flight' && e.role !== 'Trainee').length;
       const ft = mine.filter(e => e.cat === 'Flight' && e.role === 'Trainee').length;
       const gnd = mine.filter(e => e.cat === 'Ground training').length;
@@ -645,8 +666,8 @@
     setView('Training', `
       <div class="grid k4">
         ${kpi(TRN.length, 'Training events', `${trainees.size} pilots as trainee`)}
-        ${kpi(cnt('Simulator'), 'Simulator sessions', `${TRN.filter(e => e.code === 'SIMI').length} as instructor (SIMI)`)}
-        ${kpi(cnt('Flight'), 'Check / instruction flights', 'codes I · C · L · E on a flight')}
+        ${kpi(SIMS.length, 'Simulator sessions', `${SIMS.filter(x => x.complete).length} complete (TRI + 2 trainees) · ${SIMS.filter(x => !x.complete).length} to check`, SIMS.some(x => !x.complete) ? 'alert' : '')}
+        ${kpi(TRN.filter(e => e.cat === 'Flight' && e.role !== 'Trainee').length, 'Check / instruction flights', `codes I · C · L · E · ${TRN.filter(e => e.cat === 'Flight').length} pilot entries`)}
         ${kpi(cnt('Ground training'), 'Ground training days', 'QT4, ESET, DGR, CRM, TCAS…')}
         ${kpi(cnt('Medical') + cnt('Other code'), 'Medical & other codes', `${cnt('Medical')} medical · ${cnt('Other code')} other`)}
       </div>
@@ -657,8 +678,11 @@
           <div class="legend">${CATS.map(c => `<span><i style="background:${CATCOL[c]}"></i>${c}</span>`).join('')}</div>
         </div>
         <div class="card"><h3>${esc(S.instructorRole)} instructors<span class="sp"></span><a class="btn sm" href="#/settings">Edit list</a></h3>
-          ${instr.length ? `<div class="scroll"><table class="t"><thead><tr><th>Instructor</th><th>SIM instr.</th><th>Flights instr.</th><th>Flights trainee</th><th>Ground</th><th>Block</th></tr></thead><tbody>${instr.map(iRow).join('')}</tbody></table></div>` : '<div class="empty">No instructor set. Add them in Settings.</div>'}
+          ${instr.length ? `<div class="scroll"><table class="t"><thead><tr><th>Instructor</th><th>SIM sessions</th><th>Flights instr.</th><th>Flights trainee</th><th>Ground</th><th>Block</th></tr></thead><tbody>${instr.map(iRow).join('')}</tbody></table></div>` : '<div class="empty">No instructor set. Add them in Settings.</div>'}
         </div>
+      </div>
+      <div class="card" style="margin-top:14px"><h3>Simulator sessions<span class="sp"></span><span class="dim" style="text-transform:none;letter-spacing:0;font-weight:400">pilots in the simulator at the same time = one session</span></h3>
+        ${simTable(tf.p ? SIMS.filter(x => [...x.instructors, ...x.trainees].some(y => y.id === tf.p)) : SIMS)}
       </div>
       <div class="card" style="margin-top:14px">
         <div class="row" style="margin-bottom:12px"><div class="chips">${['ALL', ...CATS].map(c => `<button class="chip ${tf.cat === c ? 'on' : ''}" data-cat="${c}">${c === 'ALL' ? 'All categories' : c}</button>`).join('')}</div>
@@ -892,7 +916,7 @@
   function lock() {
     const el = document.createElement('div');
     el.className = 'lock';
-    el.innerHTML = `<form class="box" id="lockf" autocomplete="off"><div class="brand" style="padding:0 0 18px"><div class="mark">Q4</div><div><b>CHEF SECTEUR</b><small>Q400 · DHC-8-400 · ALG</small></div></div>
+    el.innerHTML = `<form class="box" id="lockf" autocomplete="off"><div class="brand" style="padding:0 0 18px"><div class="mark"><span>Q400</span><span>CS</span></div><div><b>Q400 CS</b><small>Chef Secteur · DHC-8-400 · ALG</small></div></div>
       <label class="f">Password<input class="inp mono" id="lockpw" type="password" inputmode="numeric" autofocus style="font-size:18px;letter-spacing:3px"></label>
       <div class="help" id="lockmsg" style="min-height:20px;margin:8px 0"></div><button class="btn pri" style="width:100%">Unlock</button></form>`;
     document.body.appendChild(el);
