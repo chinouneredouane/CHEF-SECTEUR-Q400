@@ -1,5 +1,5 @@
 /* Offline cache for CHEF SECTEUR Q400. Bump VERSION when files change. */
-const VERSION = 'cs-q400-v6';
+const VERSION = 'cs-q400-v7';
 const FILES = [
   './', './index.html', './manifest.webmanifest',
   './css/app.css', './vendor/fonts.css',

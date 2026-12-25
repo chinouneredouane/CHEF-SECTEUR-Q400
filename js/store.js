@@ -10,8 +10,15 @@
   const Store = {
     roster() { return get(K.roster, null) || root.SAMPLE_ROSTER || null; },
     saveRoster(r) { set(K.roster, r); },
-    settings() { return Object.assign({}, root.FTL.DEFAULTS, get(K.settings, {})); },
-    saveSettings(s) { set(K.settings, s); },
+    settings() {
+      const saved = get(K.settings, {}), s = Object.assign({}, root.FTL.DEFAULTS, saved);
+      if ((saved.settingsV || 1) < 2) {   // v2: TEMP is a day off
+        s.offCodes = [...new Set([...(s.offCodes || []), 'TEMP'])];
+        s.neutralCodes = (s.neutralCodes || []).filter(c => c !== 'TEMP');
+      }
+      return s;
+    },
+    saveSettings(s) { set(K.settings, Object.assign({}, s, { settingsV: 2 })); },
     history() { return get(K.history, []); },
     addHistory(entry) {
       const h = Store.history();

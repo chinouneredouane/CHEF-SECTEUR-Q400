@@ -17,8 +17,8 @@
     minFridaysOff: 1,         // per roster period
     fdpBaseH: 13, fdpPerSectorMin: 30, fdpFreeSectors: 2, fdpMinH: 9,
     duty7MaxH: 60, duty28MaxH: 190, block28MaxH: 100,
-    offCodes: ['RLH', 'ROFF', 'CONG', 'OFF'],
-    neutralCodes: ['AVLB', 'EOS', 'TEMP'],  // neither duty nor day off (unknown meaning) – editable in Settings
+    offCodes: ['RLH', 'ROFF', 'CONG', 'OFF', 'TEMP'],   // TEMP = off, awaiting licence after qualification
+    neutralCodes: ['AVLB', 'EOS'],  // neither duty nor day off (unknown meaning) – editable in Settings
     // training
     instructorIds: ['40771', '43088', '40509', '41947', '40542'],   // KADDECHE, TOUAZI, SOUCI, ZABI, DJEMLI
     instructorRole: 'TRI/TRE',

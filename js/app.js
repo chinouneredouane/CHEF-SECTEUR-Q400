@@ -217,7 +217,7 @@
     if (!acts.length && c.codes[d] === '>') acts = c.acts.filter(a => (a.spanDays || []).includes(d));
     openDrawer(esc(c.name), `${c.rank} · ${c.id} · ${WD[dateOf(d).getUTCDay()]} ${fmtDate(d)}`,
       `${al.map(a => `<div class="card" style="margin-bottom:10px;border-color:var(--line2)"><span class="sev ${a.sev}">${a.sev}</span> <b>${esc(a.rule)}</b><div style="margin-top:6px">${esc(a.msg)}</div><div class="dim mono" style="font-size:11.5px;margin-top:4px">${esc(a.calc)}</div></div>`).join('')}
-       ${acts.length ? acts.map(a => actBlock(a, c)).join('') : `<div class="card" style="background:var(--panel2)"><b class="mono" style="font-size:16px">${esc(c.codes[d] || 'No activity')}</b><p class="help">${S.offCodes.includes((c.codes[d] || '').split(' ')[0]) ? 'Day off' : S.neutralCodes.includes((c.codes[d] || '').split(' ')[0]) ? 'Neutral code (neither duty nor day off — see Settings)' : c.codes[d] ? 'Ground / other duty (counted as a duty day)' : ''}</p></div>`}
+       ${acts.length ? acts.map(a => actBlock(a, c)).join('') : `<div class="card" style="background:var(--panel2)"><b class="mono" style="font-size:16px">${esc(c.codes[d] || 'No activity')}</b><p class="help">${(c.codes[d] || '').split(' ')[0] === 'TEMP' ? 'Day off: awaiting licence after qualification' : S.offCodes.includes((c.codes[d] || '').split(' ')[0]) ? 'Day off' : S.neutralCodes.includes((c.codes[d] || '').split(' ')[0]) ? 'Neutral code (neither duty nor day off — see Settings)' : c.codes[d] ? 'Ground / other duty (counted as a duty day)' : ''}</p></div>`}
        <div class="row" style="margin-top:14px"><a class="btn pri" href="#/swaps?a=${id}&d=${d}">Swap this day</a><a class="btn" href="#/crew/${id}">Pilot page</a></div>`);
   }
 
@@ -423,204 +423,229 @@
     tr.fltI = TRN.filter(e => e.cat === 'Flight' && e.role !== 'Trainee').length;
     return { cs, st, cp: by('CP'), fo: by('FO'), sum, avg, active, matrix, viol, obs, tr, instr, avgAll, low };
   }
-  /* ---- memo helpers: natural wording ---- */
-  const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
-  const nw = n => n < NUM.length ? NUM[n] : String(n);
-  const pl = (n, one, many) => `${nw(n)} ${n === 1 ? one : (many || one + 's')}`;
-  const Nw = (n, one, many) => { const t = pl(n, one, many); return t[0].toUpperCase() + t.slice(1); };
+  /* ---- Note interne (français administratif) ---- */
+  const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
   const surname = n => n.split(',')[0].trim().split(/\s+/)[0].toUpperCase();
-  const who = c => { const sn = surname(c.name); const dup = R.crews.some(o => o.id !== c.id && surname(o.name) === sn); const ini = dup ? ' ' + c.name.replace(/^[^,\s]+,?\s*/, '').split(/\s+/).filter(Boolean).map(w => w[0].toUpperCase() + '.').join('') : ''; return `${c.rank === 'CP' ? 'Capt.' : 'F/O'} ${sn}${ini}`; };
-  const bigH = m => `${Math.round(m / 60).toLocaleString('en-US')}`;
-  const andList = a => a.length <= 1 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
-  const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  const dShort = d => { const x = dateOf(d); return `${x.getUTCDate()} ${MONTHS_EN[x.getUTCMonth()].slice(0, 3)}`; };
-  const periodName = () => { const a = dateOf(0), b = dateOf(R.period.days - 1); return a.getUTCMonth() === b.getUTCMonth() && R.period.days >= 28 ? `${MONTHS_EN[a.getUTCMonth()]} ${a.getUTCFullYear()}` : `${dShort(0)} – ${dShort(R.period.days - 1)} ${b.getUTCFullYear()}`; };
-  const memoDefaults = () => ({ to: 'Chief Pilot', from: 'Chef Secteur Q400', ref: `CS-Q400/${R.period.from.slice(0, 7).replace('-', '/')}`, remarks: '' });
-  function memoState() { return Object.assign(memoDefaults(), S.memo || {}); }
+  const who = c => { const sn = surname(c.name); const dup = R.crews.some(o => o.id !== c.id && surname(o.name) === sn); const ini = dup ? ' ' + c.name.replace(/^[^,\s]+,?\s*/, '').split(/\s+/).filter(Boolean).map(w => w[0].toUpperCase() + '.').join('') : ''; return `${c.rank === 'CP' ? 'CDB' : 'OPL'} ${sn}${ini}`; };
+  const le = c => (c.rank === 'CP' ? 'le ' : "l'") + who(c);
+  const au = c => (c.rank === 'CP' ? 'au ' : "à l'") + who(c);
+  const Le = c => (c.rank === 'CP' ? 'Le ' : "L'") + who(c);
+  const hC = m => `${Math.floor(m / 60)}h${String(Math.round(m % 60)).padStart(2, '0')}`;
+  const hrC = iso => iso ? `${iso.slice(11, 13)}h${iso.slice(14, 16)}` : '';
+  const etList = a => a.length <= 1 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' et ' + a[a.length - 1];
+  const dFr = d => { const x = dateOf(d); return `${x.getUTCDate() === 1 ? '1er' : x.getUTCDate()} ${MOIS[x.getUTCMonth()]}`; };
+  const dCourt = d => { const x = dateOf(d); return `${String(x.getUTCDate()).padStart(2, '0')}/${String(x.getUTCMonth() + 1).padStart(2, '0')}`; };
+  const hFr = m => { const h = Math.floor(m / 60), mm = Math.round(m % 60); return `${h} h ${String(mm).padStart(2, '0')}`; };
+  const heureFr = iso => iso ? `${iso.slice(11, 13)} h ${iso.slice(14, 16)}` : '';
+  const grosH = m => Math.round(m / 60).toLocaleString('fr-FR').replace(/\u202f|\u00a0/g, ' ');
+  const plFr = (n, un, plusieurs) => `${n} ${n > 1 ? (plusieurs || un + 's') : un}`;
+  const periodeFr = () => { const a = dateOf(0), b = dateOf(R.period.days - 1); return a.getUTCMonth() === b.getUTCMonth() && R.period.days >= 28 ? `${MOIS[a.getUTCMonth()]} ${a.getUTCFullYear()}` : `du ${dFr(0)} au ${dFr(R.period.days - 1)} ${b.getUTCFullYear()}`; };
+  const memoDefaults = () => ({ to: 'Monsieur le Chef Pilote', from: 'Chef Secteur Q400', ref: `CS-Q400/${R.period.from.slice(0, 7).replace('-', '/')}`, remarks: '' });
+  function memoState() { const m = Object.assign(memoDefaults(), S.memo || {}); if (m.to === 'Chief Pilot') m.to = 'Monsieur le Chef Pilote'; return m; }
   function saveMemo(m) { const o = Object.assign({}, Store.settings(), { memo: m }); Store.saveSettings(o); S = Store.settings(); }
+  const REGLE = { 'Min rest': 'Repos minimum', 'Max FDP': 'Temps de service de vol maximal', 'Duty 7 days': 'Temps de service sur 7 jours', 'Duty 28 days': 'Temps de service sur 28 jours', 'Block 28 days': 'Heures bloc sur 28 jours', 'Consecutive duty days': 'Jours de service consécutifs', 'Friday off': 'Vendredi de repos' };
+  const EQUIP = { 'Captain + First Officer': 'CDB + OPL', 'Two Captains': 'Deux CDB', 'Two First Officers': 'Deux OPL', 'One Captain': 'Un CDB seul', 'One First Officer': 'Un OPL seul', '—': '—' };
+  const ANOM = { 'No instructor in the roster': 'aucun instructeur au programme', 'No trainee in the roster': 'aucun stagiaire au programme', 'Only one trainee': 'un seul stagiaire', 'Two instructors': 'deux instructeurs' };
+  const anomFr = i => ANOM[i] || i.replace(/(\d+) instructors/, '$1 instructeurs').replace(/(\d+) trainees/, '$1 stagiaires');
+  function detailFr(a) {
+    let m;
+    if (a.rule === 'Consecutive duty days' && (m = a.msg.match(/^(\d+)/))) return `${m[1]} jours de service consécutifs (maximum ${S.maxConsecDutyDays})`;
+    if (a.rule === 'Friday off' && (m = a.msg.match(/^(\d+)/))) return `${m[1]} vendredi de repos (minimum ${S.minFridaysOff})`;
+    if (a.rule === 'Min rest' && (m = a.msg.match(/^([\d:]+) rest (at base|at (\w+)) \(min ([\d:]+)\)/))) return `Repos de ${m[1].replace(':', ' h ')} ${m[2] === 'at base' ? 'à la base' : 'à ' + m[3]} (minimum ${m[4].replace(':', ' h ')})`;
+    if ((m = a.msg.match(/^FDP ([\d:]+) for (\d+) sectors \(max ([\d:]+)\)/))) return `TSV de ${m[1].replace(':', ' h ')} pour ${m[2]} étapes (maximum ${m[3].replace(':', ' h ')})`;
+    if ((m = a.msg.match(/^([\d:]+) in (\d+) days from day (\d+) \(max ([\d:]+)\)/))) return `${m[1].replace(':', ' h ')} sur ${m[2]} jours à partir du ${m[3]} (maximum ${m[4].split(':')[0]} h)`;
+    return a.msg;
+  }
+  const calcFr = c => c.replace(/release/g, 'fin de service').replace(/report/g, 'présentation').replace(/block-on/g, 'calage').replace(/:>/g, ':suite').replace(/rolling window inside this roster only/, 'fenêtre glissante limitée au présent programme');
 
   function memoText(A) {
     const st = A.st, cs = A.cs, cps = A.cp, fos = A.fo;
     const tri = cps.filter(c => isInstr(c.id));
     const P = [];
-    P.push(`Please find below my review of the Q400 pilot roster for ${periodName()}. It covers ${cs.length} pilots: ${pl(cps.length, 'captain')}, ${tri.length ? `${nw(tri.length)} of them ${S.instructorRole}, ` : ''}and ${pl(fos.length, 'first officer')}.`);
-    // activity
+    P.push(`J'ai l'honneur de vous transmettre ci-après l'analyse du programme des équipages Q400 pour la période de ${periodeFr()}. Ce programme concerne ${cs.length} pilotes : ${plFr(cps.length, 'commandant de bord', 'commandants de bord')}${tri.length ? `, dont ${tri.length} qualifiés ${S.instructorRole}` : ''}, et ${plFr(fos.length, 'officier pilote de ligne', 'officiers pilotes de ligne')}.`);
+    // activité
     const byB = [...A.active].sort((a, b) => st[b.id].blockMin - st[a.id].blockMin);
-    const lowTxt = A.low.map(c => {
-      const codes = {}; c.codes.forEach(x => { const k = (x || '').split(' ')[0]; if (k && !/^\d{4}$/.test(k) && !['>', '/', 'SBY', ...S.offCodes].includes(k)) codes[k] = (codes[k] || 0) + 1; });
-      const main = Object.entries(codes).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]);
-      return `${who(c)} (${HM(st[c.id].blockMin)}${main.length ? ', mostly ' + main.join(' and ') + ' days' : ''})`;
-    });
-    P.push(`The sector is planned to fly about ${bigH(A.sum(cs, 'blockMin'))} block hours over ${PAIRS.length} flight duties. Captains average ${HM(A.avg(cps, 'blockMin'))} and first officers ${HM(A.avg(fos, 'blockMin'))}. The busiest pilots are ${andList(byB.slice(0, 3).map(c => `${who(c)} (${HM(st[c.id].blockMin)})`))}, well within the ${S.block28MaxH}-hour limit over 28 days.${lowTxt.length ? ` ${Nw(A.low.length, 'pilot')} fl${A.low.length === 1 ? 'ies' : 'y'} much less than the others: ${andList(lowTxt)}.` : ''}`);
-    // rest
+    const tempDays = c => c.codes.filter(x => (x || '').split(' ')[0] === 'TEMP').length;
+    const motif = c => {
+      const codes = {}; c.codes.forEach(x => { const k = (x || '').split(' ')[0]; if (k && !/^\d{4}$/.test(k) && !['>', '/', 'SBY', ...S.offCodes.filter(o => o !== 'TEMP')].includes(k)) codes[k] = (codes[k] || 0) + 1; });
+      c.acts.forEach(a => { if (S.simCodes.includes(a.kind)) codes.SIM = (codes.SIM || 0) + 1; });
+      const top = Object.entries(codes).sort((a, b) => b[1] - a[1]);
+      if (top.length && top[0][0] === 'TEMP') return `${top[0][1]} jours TEMP`;
+      const main = top.filter(x => x[0] !== 'TEMP').slice(0, 2).map(x => x[0]);
+      return main.length ? `en formation ${main.join(' et ')}` : '';
+    };
+    const lowTxt = A.low.map(c => { const mo = motif(c); return `${le(c)} (${hFr(st[c.id].blockMin)}${mo ? ', ' + mo : ''})`; });
+    P.push(`Le programme totalise environ ${grosH(A.sum(cs, 'blockMin'))} heures bloc réparties sur ${PAIRS.length} services de vol. La moyenne s'établit à ${hFr(A.avg(cps, 'blockMin'))} pour les commandants de bord et à ${hFr(A.avg(fos, 'blockMin'))} pour les officiers pilotes de ligne. Les pilotes les plus sollicités sont ${etList(byB.slice(0, 3).map(c => `${le(c)} (${hFr(st[c.id].blockMin)})`))}, valeurs inférieures à la limite de ${S.block28MaxH} heures sur 28 jours.${lowTxt.length ? ` Une activité de vol réduite est relevée pour ${etList(lowTxt)}.` : ''}`);
+    const temps = cs.filter(c => tempDays(c) > 0);
+    if (temps.length === 1) P.push(`${Le(temps[0])} totalise ${plFr(tempDays(temps[0]), 'jour', 'jours')} en position TEMP. Ces journées sont comptabilisées comme jours de repos, dans l'attente de la délivrance de la licence à l'issue de la qualification.`);
+    else if (temps.length) P.push(`Les jours en position TEMP concernent ${etList(temps.map(c => `${le(c)} (${plFr(tempDays(c), 'jour', 'jours')})`))}. Ces journées sont comptabilisées comme jours de repos, dans l'attente de la délivrance de la licence à l'issue de la qualification.`);
+    // repos
     const rest = EV.alerts.filter(a => a.rule === 'Min rest');
     const rv = rest.filter(a => a.sev === 'VIOLATION'), rl = rest.filter(a => a.sev === 'AT LIMIT');
-    let t = rv.length ? `I found ${pl(rv.length, 'rest period')} below the minimum (${S.restBaseH} h at ${S.base}, ${S.restAwayH} h away from base). ` : `All rest periods meet the minimum of ${S.restBaseH} hours at ${S.base} and ${S.restAwayH} hours away from base. `;
+    let t = rv.length ? `${plFr(rv.length, 'temps de repos inférieur', 'temps de repos inférieurs')} aux minima (${S.restBaseH} heures à la base d'${S.base === 'ALG' ? 'Alger' : S.base}, ${S.restAwayH} heures hors base) ${rv.length > 1 ? 'ont été relevés' : 'a été relevé'}. ` : `L'ensemble des temps de repos respecte les minima de ${S.restBaseH} heures à la base d'${S.base === 'ALG' ? 'Alger' : S.base} et de ${S.restAwayH} heures hors base. `;
     if (rl.length) {
-      const away = rl.filter(a => /away|at [A-Z]{3}/.test(a.msg) && !/at base/.test(a.msg)).length, base = rl.length - away;
-      const sbyB = rl.filter(a => /SBY/.test(a.calc)).length;
-      t += `However, ${pl(rl.length, 'rest period is', 'rest periods are')} exactly at the limit${base || away ? ` (${[base ? `${nw(base)} at base${sbyB ? ', mostly between two standbys' : ''}` : '', away ? `${nw(away)} on night-stops` : ''].filter(Boolean).join(', ')})` : ''}, which leaves no margin for a late arrival.`;
+      const away = rl.filter(a => !/at base/.test(a.msg)).length, base = rl.length - away, sbyB = rl.filter(a => /SBY/.test(a.calc)).length;
+      t += `Toutefois, ${plFr(rl.length, 'repos se situe', 'repos se situent')} exactement à la limite (${[base ? `${base} à la base${sbyB ? ', essentiellement entre deux réserves' : ''}` : '', away ? `${away} en découcher` : ''].filter(Boolean).join(', ')}), ce qui ne laisse aucune marge en cas de retard.`;
     }
     P.push(t);
-    // violations
+    // points à corriger
     const cd = A.viol.filter(a => a.rule === 'Consecutive duty days'), fr = A.viol.filter(a => a.rule === 'Friday off'), other = A.viol.filter(a => a.rule !== 'Consecutive duty days' && a.rule !== 'Friday off');
+    const g = {}; cd.forEach(a => (g[a.crewId] = g[a.crewId] || []).push(a));
     if (A.viol.length) {
       const parts = [];
-      if (cd.length) { const g = {}; cd.forEach(a => (g[a.crewId] = g[a.crewId] || []).push(a)); parts.push(`${Nw(Object.keys(g).length, 'pilot')} work${Object.keys(g).length === 1 ? 's' : ''} more than ${nw(S.maxConsecDutyDays)} days in a row: ${andList(Object.entries(g).map(([id, L]) => `${who(crew(id))} (${L.map(a => { const n = +a.msg.match(/^\d+/)[0]; return `${n} days from ${dShort(a.day)}`; }).join('; ')})`))}`); }
-      if (fr.length) parts.push(`${andList(fr.map(a => who(crew(a.crewId))))} ha${fr.length === 1 ? 's' : 've'} no Friday off this month`);
-      if (other.length) parts.push(`${pl(other.length, 'other point')} (${andList([...new Set(other.map(a => a.rule.toLowerCase()))])})`);
-      P.push(`${Nw(A.viol.length, 'point needs', 'points need')} to be corrected before the roster is final. ${parts.map(x => x[0].toUpperCase() + x.slice(1)).join('. ')}.`);
-    } else P.push('I found no breach of our flight and duty time rules.');
-    // standby
+      const nb = Object.keys(g).length;
+      if (nb) parts.push(`${nb > 1 ? `${nb} pilotes dépassent` : '1 pilote dépasse'} la limite de ${S.maxConsecDutyDays} jours de service consécutifs : ${etList(Object.entries(g).map(([id, L]) => `${le(crew(id))} (${L.map(a => `${+a.msg.match(/^\d+/)[0]} jours à compter du ${dFr(a.day)}`).join(' ; ')})`))}`);
+      if (fr.length) parts.push(`${etList(fr.map(a => le(crew(a.crewId))))} ne ${fr.length > 1 ? 'bénéficient' : 'bénéficie'} d'aucun vendredi de repos sur la période`);
+      if (other.length) parts.push(`${plFr(other.length, 'autre point concerne', 'autres points concernent')} : ${etList([...new Set(other.map(a => (REGLE[a.rule] || a.rule).toLowerCase()))])}`);
+      P.push(`${A.viol.length > 1 ? `${A.viol.length} points nécessitent` : 'Un point nécessite'} une correction avant la validation définitive du programme. ${parts.map(x => x[0].toUpperCase() + x.slice(1)).join('. ')}.`);
+    } else P.push(`Aucun dépassement des limitations de temps de vol et de service n'a été relevé.`);
+    // réserves
     const sby = A.sum(cs, 'sby'), fl = A.sum(cs, 'flightDuties');
-    P.push(`${Nw(sby, 'standby duty', 'standby duties')} ${sby === 1 ? 'is' : 'are'} planned, about ${Math.round(sby / Math.max(1, fl + sby) * 100)}% of all flying and standby duties.`);
-    // training
+    P.push(`${plFr(sby, 'réserve est programmée', 'réserves sont programmées')}, soit environ ${Math.round(sby / Math.max(1, fl + sby) * 100)} % de l'ensemble des services de vol et de réserve.`);
+    // formation
     const tr = A.tr, busyI = [...A.instr].sort((a, b) => (b.simi + b.fi) - (a.simi + a.fi))[0];
     if (TRN.length) {
-      const bad = tr.simBad.map(x => `${dShort(x.day)} at ${hhmm(x.start)}: ${x.issues[0].toLowerCase()}${x.trainees.length && !x.instructors.length ? ` (${andList(x.trainees.map(y => who(crew(y.id))))})` : x.instructors.length && !x.trainees.length ? ` (${andList(x.instructors.map(y => who(crew(y.id))))})` : ''}`);
-      P.push(`On the training side, the month includes ${pl(tr.sim, 'simulator session')}, ${tr.simOk === tr.sim ? 'all' : nw(tr.simOk)} of them complete with a ${S.instructorRole} and two trainees, ${pl(Math.round(tr.fltI), 'check flight')} and ${pl(tr.gnd, 'ground-training day')}${tr.trainees ? `; ${pl(tr.trainees, 'pilot is', 'pilots are')} under training` : ''}.${bad.length ? ` ${bad.length === 1 ? 'One session needs' : Nw(bad.length, 'session') + ' need'} checking: ${bad.join('; ')}.` : ''}${busyI && (busyI.simi + busyI.fi) ? ` ${who(busyI.c)} carries the largest instruction load (${[busyI.simi ? pl(busyI.simi, 'simulator session') : '', busyI.fi ? pl(busyI.fi, 'check flight') : ''].filter(Boolean).join(' and ')}).` : ''}`);
+      const bad = tr.simBad.map(x => `le ${dFr(x.day)} à ${heureFr(x.start)}, ${anomFr(x.issues[0])}${x.trainees.length && !x.instructors.length ? ` (${etList(x.trainees.map(y => who(crew(y.id))))})` : x.instructors.length && !x.trainees.length ? ` (${etList(x.instructors.map(y => who(crew(y.id))))})` : ''}`);
+      P.push(`Sur le plan de la formation, la période comprend ${plFr(tr.sim, 'séance de simulateur', 'séances de simulateur')}, dont ${tr.simOk} ${tr.simOk > 1 ? 'complètes' : 'complète'} (un instructeur ${S.instructorRole} et deux stagiaires), ${plFr(Math.round(tr.fltI), 'vol de contrôle', 'vols de contrôle')} et ${plFr(tr.gnd, 'journée de formation au sol', 'journées de formation au sol')}${tr.trainees ? ` ; ${plFr(tr.trainees, 'pilote est', 'pilotes sont')} en formation` : ''}.${bad.length ? ` ${bad.length > 1 ? `${bad.length} séances appellent` : 'Une séance appelle'} une vérification : ${bad.join(' ; ')}.` : ''}${busyI && (busyI.simi + busyI.fi) ? ` La charge d'instruction la plus importante revient ${au(busyI.c)} (${[busyI.simi ? plFr(busyI.simi, 'séance de simulateur', 'séances de simulateur') : '', busyI.fi ? plFr(busyI.fi, 'vol de contrôle', 'vols de contrôle') : ''].filter(Boolean).join(' et ')}).` : ''}`);
     }
-    // changes
+    // mises à jour
     const hist = Store.history(), sw = Store.swaps().filter(x => x.status === 'approved');
-    if (hist.length) P.push(`The roster has been updated ${hist.length === 1 ? 'once' : nw(hist.length) + ' times'} since it was first loaded${sw.length ? `, including ${pl(sw.length, 'approved crew swap')}` : ''}${hist.some(h => h.override) ? '; one or more swaps were approved by override and should be reviewed' : ''}.`);
-    // actions
+    if (hist.length > 1 || sw.length) P.push(`Le programme a fait l'objet de ${plFr(hist.length, 'mise à jour', 'mises à jour')}${sw.length ? `, dont ${plFr(sw.length, 'permutation approuvée', 'permutations approuvées')}` : ''}${hist.some(h => h.override) ? ' ; certaines permutations ont été approuvées par dérogation et doivent être revues' : ''}.`);
+    // actions demandées
     const act = [];
-    const g = {}; cd.forEach(a => (g[a.crewId] = g[a.crewId] || []).push(a));
-    Object.entries(g).forEach(([id, L]) => L.forEach(a => act.push(`Give ${who(crew(id))} a day off within the run starting ${dShort(a.day)}.`)));
-    fr.forEach(a => act.push(`Plan a Friday off for ${who(crew(a.crewId))}.`));
-    if (rl.length) act.push(`Add a buffer to the ${pl(rl.length, 'rest period')} that sit exactly at the limit, where the programme allows.`);
-    other.forEach(a => act.push(`${who(crew(a.crewId))}: ${a.rule.toLowerCase()} on ${dShort(a.day)} (${a.msg}).`));
+    Object.entries(g).forEach(([id, L]) => act.push(`Accorder un jour de repos ${au(crew(id))} dans ${L.length > 1 ? 'chacune des séquences débutant le ' + etList(L.map(a => dFr(a.day))) : 'la séquence débutant le ' + dFr(L[0].day)}.`));
+    fr.forEach(a => act.push(`Programmer un vendredi de repos pour ${le(crew(a.crewId))}.`));
+    if (rl.length) act.push(`Prévoir une marge sur les ${plFr(rl.length, 'repos situé', 'repos situés')} exactement à la limite, dans la mesure où le programme le permet.`);
+    if (tr.simBad.length) act.push(`Vérifier la composition ${tr.simBad.length > 1 ? 'des séances simulateur' : 'de la séance simulateur'} ${etList(tr.simBad.map(x => `du ${dFr(x.day)} à ${heureFr(x.start)} (${anomFr(x.issues[0])})`))}.`);
+    other.forEach(a => act.push(`${who(crew(a.crewId))} : ${(REGLE[a.rule] || a.rule).toLowerCase()} le ${dFr(a.day)} - ${detailFr(a)}.`));
     return { P, act };
   }
 
   function viewAudit() {
     const A = auditData(), st = A.st, M = memoState(), T = memoText(A);
-    const today = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-    const tri = A.cp.filter(c => isInstr(c.id));
-    setView('Sector audit', `
+    const today = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+    setView('Audit du secteur', `
       <div class="memo-tools">
-        <label class="f">To<input class="inp" id="mto" value="${esc(M.to)}"></label>
-        <label class="f">From (your name)<input class="inp" id="mfrom" value="${esc(M.from)}"></label>
-        <label class="f">Reference<input class="inp mono" id="mref" value="${esc(M.ref)}"></label>
-        <div class="row" style="align-self:end;gap:8px"><button class="btn pri" id="apdf">Export PDF</button></div>
-        <label class="f" style="grid-column:1/-1">Your remarks (added to the memo, optional)<textarea class="inp" id="mrem" rows="3" placeholder="e.g. Capt. NASRI and F/O MANSEUR finish their Q400 conversion on 28 January.">${esc(M.remarks)}</textarea></label>
+        <label class="f">Destinataire<input class="inp" id="mto" value="${esc(M.to)}"></label>
+        <label class="f">Expéditeur (votre nom)<input class="inp" id="mfrom" value="${esc(M.from)}"></label>
+        <label class="f">Référence<input class="inp mono" id="mref" value="${esc(M.ref)}"></label>
+        <div class="row" style="align-self:end;gap:8px"><button class="btn pri" id="apdf">Exporter en PDF</button></div>
+        <label class="f" style="grid-column:1/-1">Observations (ajoutées à la note, facultatif)<textarea class="inp" id="mrem" rows="3" placeholder="Ex. : Le CDB NASRI et l'OPL MANSEUR achèvent leur qualification Q400 en fin de mois.">${esc(M.remarks)}</textarea></label>
       </div>
-      <article class="memo" id="memo">
-        <header class="lh"><div><div class="co">TASSILI AIRLINES</div><div class="dept">Flight Operations · Q400 Sector</div></div><div class="lh-r">Internal memo</div></header>
+      <article class="memo" id="memo" lang="fr">
+        <header class="lh"><div><div class="co">TASSILI AIRLINES</div><div class="dept">Opérations aériennes · Secteur Q400</div></div><div class="lh-r">NOTE INTERNE</div></header>
         <div class="stripe"></div>
         <div class="mb">
-          <table class="mh"><tr><th>To</th><td id="pto">${esc(M.to)}</td><th>Date</th><td>${today}</td></tr>
-            <tr><th>From</th><td id="pfrom">${esc(M.from)}</td><th>Ref.</th><td id="pref">${esc(M.ref)}</td></tr>
-            <tr><th>Subject</th><td colspan="3"><b>Q400 roster review — ${periodName()}</b></td></tr></table>
-          <p>Dear ${esc(M.to)},</p>
+          <table class="mh"><tr><th>Destinataire</th><td id="pto">${esc(M.to)}</td><th>Date</th><td>Alger, le ${today}</td></tr>
+            <tr><th>Expéditeur</th><td id="pfrom">${esc(M.from)}</td><th>Réf.</th><td id="pref">${esc(M.ref)}</td></tr>
+            <tr><th>Objet</th><td colspan="3"><b>Analyse du programme des équipages Q400 - ${periodeFr()}</b></td></tr></table>
+          <p id="pgreet">${esc(M.to)},</p>
           ${T.P.map(x => `<p>${esc(x)}</p>`).join('')}
-          ${T.act.length ? `<h4>Actions requested</h4><ul>${T.act.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
-          <div id="premwrap" style="${M.remarks ? '' : 'display:none'}"><h4>Remarks</h4><p id="prem">${esc(M.remarks)}</p></div>
-          <p>The detailed figures are attached below. I remain available to discuss any of these points.</p>
-          <div class="sig"><div>Regards,</div><div class="sigline"></div><div><b id="pfrom2">${esc(M.from)}</b></div><div class="muted2" id="ptitle" style="${M.from.trim().toLowerCase() === 'chef secteur q400' ? 'display:none' : ''}">Chef Secteur Q400</div></div>
+          ${T.act.length ? `<h4>Actions demandées</h4><ul>${T.act.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+          <div id="premwrap" style="${M.remarks ? '' : 'display:none'}"><h4>Observations</h4><p id="prem">${esc(M.remarks)}</p></div>
+          <p>Les éléments chiffrés détaillés figurent en annexe. Je reste à votre disposition pour tout complément d'information.</p>
+          <p id="pclose">Veuillez agréer, ${esc(M.to)}, l'expression de mes salutations distinguées.</p>
+          <div class="sig"><div class="muted2">Le Chef Secteur Q400</div><div class="sigline"></div><div><b id="pfrom2" style="${/^chef secteur q400$/i.test(M.from.trim()) ? 'display:none' : ''}">${esc(M.from)}</b></div></div>
 
-          <h3 class="annex">Annex A — Key figures</h3>
-          <table class="mt"><thead><tr><th></th><th>Pilots</th><th>Block total</th><th>Average</th><th>Highest</th><th>Lowest</th><th>Duty days (avg)</th><th>Days off (avg)</th></tr></thead><tbody>
-            ${[['Captains', A.cp], ['First officers', A.fo], ['All pilots', A.cs]].map(([l, L]) => { const b = L.map(c => st[c.id].blockMin); return `<tr><td>${l}</td><td>${L.length}</td><td>${HM(A.sum(L, 'blockMin'))}</td><td>${HM(A.avg(L, 'blockMin'))}</td><td>${HM(Math.max(...b))}</td><td>${HM(Math.min(...b))}</td><td>${A.avg(L, 'dutyDays').toFixed(1)}</td><td>${A.avg(L, 'daysOff').toFixed(1)}</td></tr>`; }).join('')}
+          <h3 class="annex">Annexe A - Chiffres clés</h3>
+          <table class="mt"><thead><tr><th></th><th>Pilotes</th><th>Total bloc</th><th>Moyenne</th><th>Maximum</th><th>Minimum</th><th>Jours de service (moy.)</th><th>Jours de repos (moy.)</th></tr></thead><tbody>
+            ${[['Commandants de bord', A.cp], ['Officiers pilotes de ligne', A.fo], ['Ensemble', A.cs]].map(([l, L]) => { const b = L.map(c => st[c.id].blockMin); return `<tr><td>${l}</td><td>${L.length}</td><td>${hFr(A.sum(L, 'blockMin'))}</td><td>${hFr(A.avg(L, 'blockMin'))}</td><td>${hFr(Math.max(...b))}</td><td>${hFr(Math.min(...b))}</td><td>${A.avg(L, 'dutyDays').toFixed(1).replace('.', ',')}</td><td>${A.avg(L, 'daysOff').toFixed(1).replace('.', ',')}</td></tr>`; }).join('')}
           </tbody></table>
-          <h3 class="annex">Annex B — Points to correct</h3>
-          ${A.viol.length ? `<table class="mt"><thead><tr><th>Pilot</th><th>Date</th><th>Rule</th><th>Detail</th></tr></thead><tbody>${A.viol.map(a => `<tr><td>${esc(who(crew(a.crewId)))}</td><td>${dShort(a.day)}</td><td>${esc(a.rule)}</td><td>${esc(a.msg)}<div class="calc">${esc(a.calc.replace(/:>/g, ':cont.'))}</div></td></tr>`).join('')}</tbody></table>` : '<p>None.</p>'}
-          <h3 class="annex">Annex C — ${esc(S.instructorRole)} activity</h3>
-          <table class="mt"><thead><tr><th>Instructor</th><th>SIM sessions</th><th>Check flights</th><th>Ground days</th><th>Block</th></tr></thead><tbody>${A.instr.map(x => `<tr><td>${esc(who(x.c))}</td><td>${x.simi}</td><td>${x.fi}</td><td>${x.gnd}</td><td>${HM(x.blk)}</td></tr>`).join('')}</tbody></table>
-          <h3 class="annex">Annex D — Simulator sessions</h3>
-          <table class="mt"><thead><tr><th>Date</th><th>Time (Z)</th><th>Instructor</th><th>Trainees</th><th>Crew</th><th>Status</th></tr></thead><tbody>${SIMS.map(x => `<tr><td>${dShort(x.day)}</td><td>${hhmm(x.start)}–${hhmm(x.end)}</td><td>${esc(x.instructors.map(y => who(crew(y.id))).join(', ') || '—')}</td><td>${esc(x.trainees.map(y => who(crew(y.id))).join(', ') || '—')}</td><td>${esc(x.crewType)}</td><td class="${x.complete ? '' : 'bad'}">${x.complete ? 'Complete' : esc(x.issues.join(', '))}</td></tr>`).join('')}</tbody></table>
-          <h3 class="annex">Annex E — Pilot by pilot</h3>
-          <table class="mt sm"><thead><tr><th>Pilot</th><th>ID</th><th>Block</th><th>Duty</th><th>Flights</th><th>Duty days</th><th>Days off</th><th>Fri. off</th><th>SBY</th><th>SIM</th><th>Points</th></tr></thead><tbody>
-            ${A.cs.map(c => { const s = st[c.id], nv = A.viol.filter(a => a.crewId === c.id).length; return `<tr><td>${esc(who(c))}${isInstr(c.id) ? ` <span class="tr">${esc(S.instructorRole)}</span>` : ''}</td><td>${c.id}</td><td>${HM(s.blockMin)}</td><td>${HM(s.dutyMin)}</td><td>${s.flightDuties}</td><td>${s.dutyDays}</td><td>${s.daysOff}</td><td>${s.fridaysOff.length}</td><td>${s.sby}</td><td>${s.sim}</td><td class="${nv ? 'bad' : ''}">${nv || '–'}</td></tr>`; }).join('')}
+          <h3 class="annex">Annexe B - Points à corriger</h3>
+          ${A.viol.length ? `<table class="mt"><thead><tr><th>Pilote</th><th>Date</th><th>Règle</th><th>Détail</th></tr></thead><tbody>${A.viol.map(a => `<tr><td>${esc(who(crew(a.crewId)))}</td><td>${dCourt(a.day)}</td><td>${esc(REGLE[a.rule] || a.rule)}</td><td>${esc(detailFr(a))}<div class="calc">${esc(calcFr(a.calc))}</div></td></tr>`).join('')}</tbody></table>` : '<p>Néant.</p>'}
+          <h3 class="annex">Annexe C - Activité des instructeurs ${esc(S.instructorRole)}</h3>
+          <table class="mt"><thead><tr><th>Instructeur</th><th>Séances simulateur</th><th>Vols de contrôle</th><th>Jours sol</th><th>Bloc</th></tr></thead><tbody>${A.instr.map(x => `<tr><td>${esc(who(x.c))}</td><td>${x.simi}</td><td>${x.fi}</td><td>${x.gnd}</td><td>${hFr(x.blk)}</td></tr>`).join('')}</tbody></table>
+          <h3 class="annex">Annexe D - Séances simulateur</h3>
+          <table class="mt"><thead><tr><th>Date</th><th>Horaire (UTC)</th><th>Instructeur</th><th>Stagiaires</th><th>Équipage</th><th>Statut</th></tr></thead><tbody>${SIMS.map(x => `<tr><td>${dCourt(x.day)}</td><td>${heureFr(x.start)} - ${heureFr(x.end)}</td><td>${esc(x.instructors.map(y => who(crew(y.id))).join(', ') || '—')}</td><td>${esc(x.trainees.map(y => who(crew(y.id))).join(', ') || '—')}</td><td>${esc(EQUIP[x.crewType] || x.crewType)}</td><td class="${x.complete ? '' : 'bad'}">${x.complete ? 'Complète' : esc(x.issues.map(anomFr).join(', '))}</td></tr>`).join('')}</tbody></table>
+          <h3 class="annex">Annexe E - Détail par pilote</h3>
+          <table class="mt sm"><thead><tr><th>Pilote</th><th>Matricule</th><th>Bloc</th><th>Service</th><th>Vols</th><th>Jours service</th><th>Jours repos</th><th>Ven. repos</th><th>Réserves</th><th>SIM</th><th>Points</th></tr></thead><tbody>
+            ${A.cs.map(c => { const s = st[c.id], nv = A.viol.filter(a => a.crewId === c.id).length; return `<tr><td>${esc(who(c))}${isInstr(c.id) ? ` <span class="tr">${esc(S.instructorRole)}</span>` : ''}</td><td>${c.id}</td><td>${hFr(s.blockMin)}</td><td>${hFr(s.dutyMin)}</td><td>${s.flightDuties}</td><td>${s.dutyDays}</td><td>${s.daysOff}</td><td>${s.fridaysOff.length}</td><td>${s.sby}</td><td>${s.sim}</td><td class="${nv ? 'bad' : ''}">${nv || '–'}</td></tr>`; }).join('')}
           </tbody></table>
-          <p class="fine">Rules applied: report ${S.reportMin} min before departure, release ${S.postMin} min after arrival; rest ${S.restBaseH} h at ${esc(S.base)} and ${S.restAwayH} h away; at most ${S.maxConsecDutyDays} consecutive duty days; at least ${S.minFridaysOff} Friday off; duty ${S.duty7MaxH} h / 7 days and ${S.duty28MaxH} h / 28 days; block ${S.block28MaxH} h / 28 days. Source roster: ${esc(R.source)}.</p>
+          <p class="fine">${esc(reglesFr())} Programme source : ${esc(R.source)}.</p>
         </div>
       </article>`);
     const sync = () => {
       const m = { to: $('#mto').value, from: $('#mfrom').value, ref: $('#mref').value, remarks: $('#mrem').value };
-      $('#pto').textContent = m.to; $('#pfrom').textContent = m.from; $('#pfrom2').textContent = m.from; $('#pref').textContent = m.ref;
-      $('#ptitle').style.display = m.from.trim().toLowerCase() === 'chef secteur q400' ? 'none' : '';
+      $('#pto').textContent = m.to; $('#pfrom').textContent = m.from; $('#pfrom2').textContent = m.from; $('#pfrom2').style.display = /^chef secteur q400$/i.test(m.from.trim()) ? 'none' : ''; $('#pref').textContent = m.ref;
+      $('#pgreet').textContent = `${m.to},`; $('#pclose').textContent = `Veuillez agréer, ${m.to}, l'expression de mes salutations distinguées.`;
       $('#prem').textContent = m.remarks; $('#premwrap').style.display = m.remarks.trim() ? '' : 'none';
-      document.querySelector('.memo .mb > p').textContent = `Dear ${m.to},`;
       saveMemo(m);
     };
     ['#mto', '#mfrom', '#mref', '#mrem'].forEach(k => $(k).oninput = sync);
     $('#apdf').onclick = () => { sync(); auditPdf(A, memoState(), T); };
   }
+  const reglesFr = () => `Règles appliquées : présentation ${S.reportMin} min avant le départ et fin de service ${S.postMin} min après l'arrivée ; repos minimum de ${S.restBaseH} h à ${S.base} et de ${S.restAwayH} h hors base ; ${S.maxConsecDutyDays} jours de service consécutifs au maximum ; au moins ${S.minFridaysOff} vendredi de repos ; temps de service limité à ${S.duty7MaxH} h sur 7 jours et ${S.duty28MaxH} h sur 28 jours ; heures bloc limitées à ${S.block28MaxH} h sur 28 jours ; les jours TEMP sont comptés comme jours de repos.`;
 
   function auditPdf(A, M, T) {
-    if (!window.jspdf || !window.jspdf.jsPDF) { toast('PDF engine not loaded (check internet connection)'); return; }
+    if (!window.jspdf || !window.jspdf.jsPDF) { toast('Module PDF non chargé'); return; }
     const NAVY = [4, 44, 107], GREEN = [139, 180, 12], INK = [28, 30, 36], GREY = [110, 116, 128];
     const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
     const W = 210, H = 297, L = 20, RM = 190, TW = RM - L;
     const st = A.st;
-    // letterhead
     doc.setFillColor(...NAVY); doc.rect(0, 0, W, 26, 'F');
     doc.setFillColor(...GREEN); doc.rect(0, 26, W, 1.6, 'F');
     doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.text('TASSILI AIRLINES', L, 13);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(205, 218, 240); doc.text('Flight Operations  -  Q400 Sector', L, 19.5);
-    doc.setFontSize(9); doc.setTextColor(...GREEN); doc.setFont('helvetica', 'bold'); doc.text('INTERNAL MEMO', RM, 13, { align: 'right' });
-    // memo header block
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(205, 218, 240); doc.text(pdfTxt('Opérations aériennes  -  Secteur Q400'), L, 19.5);
+    doc.setFontSize(9); doc.setTextColor(...GREEN); doc.setFont('helvetica', 'bold'); doc.text('NOTE INTERNE', RM, 13, { align: 'right' });
     let y = 40;
-    const today = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-    const field = (lab, val, x, yy) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...NAVY); doc.text(lab, x, yy); doc.setFont('times', 'normal'); doc.setFontSize(11); doc.setTextColor(...INK); doc.text(pdfTxt(val), x + 18, yy); };
-    field('To', M.to, L, y); field('Date', today, 120, y); y += 6.5;
-    field('From', M.from, L, y); field('Ref.', M.ref, 120, y); y += 6.5;
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...NAVY); doc.text('Subject', L, y);
-    doc.setFont('times', 'bold'); doc.setFontSize(11.5); doc.setTextColor(...INK); doc.text(pdfTxt(`Q400 roster review - ${periodName()}`), L + 18, y);
+    const today = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+    const field = (lab, val, x, yy, lw = 24) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(8.6); doc.setTextColor(...NAVY); doc.text(pdfTxt(lab), x, yy); doc.setFont('times', 'normal'); doc.setFontSize(11); doc.setTextColor(...INK); doc.text(pdfTxt(val), x + lw, yy); };
+    field('Destinataire', M.to, L, y); field('Date', `Alger, le ${today}`, 122, y, 12); y += 6.5;
+    field('Expéditeur', M.from, L, y); field('Réf.', M.ref, 122, y, 12); y += 6.5;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.6); doc.setTextColor(...NAVY); doc.text('Objet', L, y);
+    doc.setFont('times', 'bold'); doc.setFontSize(11.5); doc.setTextColor(...INK); doc.text(pdfTxt(`Analyse du programme des équipages Q400 - ${periodeFr()}`), L + 24, y);
     y += 4; doc.setDrawColor(...GREEN); doc.setLineWidth(0.5); doc.line(L, y, RM, y); y += 9;
-    // body
     const para = (txt, opt = {}) => {
-      doc.setFont('times', opt.bold ? 'bold' : 'normal'); doc.setFontSize(opt.size || 10.8); doc.setTextColor(...INK);
+      doc.setFont('times', opt.bold ? 'bold' : (opt.italic ? 'italic' : 'normal')); doc.setFontSize(opt.size || 10.8); doc.setTextColor(...(opt.color || INK));
       const lines = doc.splitTextToSize(pdfTxt(txt), opt.w || TW);
       lines.forEach(ln => { if (y > H - 22) { doc.addPage(); y = 22; } doc.text(ln, opt.x || L, y); y += opt.lh || 4.95; });
       y += opt.after == null ? 2.3 : opt.after;
     };
     const head = txt => { if (y > H - 35) { doc.addPage(); y = 22; } y += 1.5; doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...NAVY); doc.text(pdfTxt(txt), L, y); y += 6; };
-    para(`Dear ${M.to},`);
+    para(`${M.to},`);
     T.P.forEach(p => para(p));
-    if (T.act.length) { head('Actions requested'); T.act.forEach(a => { doc.setFillColor(...GREEN); doc.circle(L + 1.5, y - 1.3, 0.8, 'F'); para(a, { x: L + 5, w: TW - 5, after: 1 }); }); y += 2; }
-    if ((M.remarks || '').trim()) { head('Remarks'); para(M.remarks); }
-    // keep the closing line and the signature together
-    if (y > H - 47) { doc.addPage(); y = 24; }
-    para('The detailed figures are attached in the annexes. I remain available to discuss any of these points.');
-    y += 1; para('Regards,', { after: 14 });
-    doc.setDrawColor(160); doc.setLineWidth(0.3); doc.line(L, y - 5, L + 60, y - 5);
-    doc.setFont('times', 'bold'); doc.setFontSize(11); doc.text(pdfTxt(M.from), L, y); y += 5;
-    if (M.from.trim().toLowerCase() !== 'chef secteur q400') { doc.setFont('times', 'italic'); doc.setFontSize(10); doc.setTextColor(...GREY); doc.text('Chef Secteur Q400', L, y); }
+    if (T.act.length) { head('Actions demandées'); T.act.forEach(a => { if (y > H - 22) { doc.addPage(); y = 22; } doc.setFillColor(...GREEN); doc.circle(L + 1.5, y - 1.3, 0.8, 'F'); para(a, { x: L + 5, w: TW - 5, after: 1 }); }); y += 2; }
+    if ((M.remarks || '').trim()) { head('Observations'); para(M.remarks); }
+    if (y > H - 58) { doc.addPage(); y = 24; }
+    para("Les éléments chiffrés détaillés figurent en annexe. Je reste à votre disposition pour tout complément d'information.");
+    para(`Veuillez agréer, ${M.to}, l'expression de mes salutations distinguées.`, { after: 6 });
+    doc.setFont('times', 'italic'); doc.setFontSize(10.5); doc.setTextColor(...GREY); doc.text('Le Chef Secteur Q400', 125, y); y += 16;
+    doc.setDrawColor(160); doc.setLineWidth(0.3); doc.line(125, y - 4, 185, y - 4);
+    if (!/^chef secteur q400$/i.test(M.from.trim())) { doc.setFont('times', 'bold'); doc.setFontSize(11); doc.setTextColor(...INK); doc.text(pdfTxt(M.from), 125, y + 1); }
     // annexes
     const T2 = { theme: 'plain', styles: { font: 'helvetica', fontSize: 8.2, cellPadding: { top: 1.6, bottom: 1.6, left: 2, right: 2 }, textColor: INK, lineColor: [215, 222, 232], lineWidth: { bottom: 0.15 } }, headStyles: { textColor: NAVY, fontStyle: 'bold', lineWidth: { bottom: 0.5 }, lineColor: NAVY }, margin: { left: L, right: W - RM } };
-    const annex = t => { doc.addPage(); y = 22; doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(...NAVY); doc.text(pdfTxt(t), L, y); doc.setFillColor(...GREEN); doc.rect(L, y + 2, 18, 0.9, 'F'); y += 8; };
     const sub = t => { if (y > H - 40) { doc.addPage(); y = 22; } doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...NAVY); doc.text(pdfTxt(t), L, y); y += 3; };
-    annex('Annexes');
-    sub('A. Key figures');
-    doc.autoTable(Object.assign({}, T2, { startY: y, head: [['', 'Pilots', 'Block total', 'Average', 'Highest', 'Lowest', 'Duty days (avg)', 'Days off (avg)']],
-      body: [['Captains', A.cp], ['First officers', A.fo], ['All pilots', A.cs]].map(([l, Ls]) => { const b = Ls.map(c => st[c.id].blockMin); return [l, Ls.length, HM(A.sum(Ls, 'blockMin')), HM(A.avg(Ls, 'blockMin')), HM(Math.max(...b)), HM(Math.min(...b)), A.avg(Ls, 'dutyDays').toFixed(1), A.avg(Ls, 'daysOff').toFixed(1)]; }) }));
+    if (y < H - 110) { y += 18; doc.setDrawColor(...GREEN); doc.setLineWidth(0.3); doc.line(L, y - 8, RM, y - 8); } else { doc.addPage(); y = 22; }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(...NAVY); doc.text('Annexes', L, y); doc.setFillColor(...GREEN); doc.rect(L, y + 2, 18, 0.9, 'F'); y += 8;
+    const dec = v => v.toFixed(1).replace('.', ',');
+    sub('A. Chiffres clés');
+    doc.autoTable(Object.assign({}, T2, { startY: y, head: [['', 'Pilotes', 'Total bloc', 'Moyenne', 'Maximum', 'Minimum', 'Jours service (moy.)', 'Jours repos (moy.)'].map(pdfTxt)],
+      body: [['Commandants de bord', A.cp], ['Officiers pilotes de ligne', A.fo], ['Ensemble', A.cs]].map(([l, Ls]) => { const b = Ls.map(c => st[c.id].blockMin); return [l, Ls.length, hC(A.sum(Ls, 'blockMin')), hC(A.avg(Ls, 'blockMin')), hC(Math.max(...b)), hC(Math.min(...b)), dec(A.avg(Ls, 'dutyDays')), dec(A.avg(Ls, 'daysOff'))].map(pdfTxt); }) }));
     y = doc.lastAutoTable.finalY + 9;
-    sub('B. Points to correct');
-    doc.autoTable(Object.assign({}, T2, { startY: y, head: [['Pilot', 'Date', 'Rule', 'Detail']],
-      body: A.viol.length ? A.viol.map(a => [who(crew(a.crewId)), dShort(a.day), a.rule, a.msg + '\n' + a.calc.replace(/:>/g, ':cont.')].map(pdfTxt)) : [['None', '', '', '']], columnStyles: { 3: { cellWidth: 92 } } }));
+    sub('B. Points à corriger');
+    doc.autoTable(Object.assign({}, T2, { startY: y, head: [['Pilote', 'Date', 'Règle', 'Détail'].map(pdfTxt)],
+      body: A.viol.length ? A.viol.map(a => [who(crew(a.crewId)), dCourt(a.day), REGLE[a.rule] || a.rule, detailFr(a) + '\n' + calcFr(a.calc)].map(pdfTxt)) : [['Néant', '', '', ''].map(pdfTxt)], columnStyles: { 3: { cellWidth: 88 } } }));
     y = doc.lastAutoTable.finalY + 9;
-    sub(`C. ${S.instructorRole} activity`);
-    doc.autoTable(Object.assign({}, T2, { startY: y, head: [['Instructor', 'SIM sessions', 'Check flights', 'Ground days', 'Block']], body: A.instr.map(x => [who(x.c), x.simi, x.fi, x.gnd, HM(x.blk)]) }));
+    sub(`C. Activité des instructeurs ${S.instructorRole}`);
+    doc.autoTable(Object.assign({}, T2, { startY: y, head: [['Instructeur', 'Séances simulateur', 'Vols de contrôle', 'Jours sol', 'Bloc'].map(pdfTxt)], body: A.instr.map(x => [who(x.c), x.simi, x.fi, x.gnd, hC(x.blk)]) }));
     y = doc.lastAutoTable.finalY + 9;
-    sub('D. Simulator sessions');
-    doc.autoTable(Object.assign({}, T2, { startY: y, head: [['Date', 'Time (Z)', 'Instructor', 'Trainees', 'Crew', 'Status']],
-      body: SIMS.length ? SIMS.map(x => [dShort(x.day), `${hhmm(x.start)}-${hhmm(x.end)}`, x.instructors.map(q => who(crew(q.id))).join(', ') || '-', x.trainees.map(q => who(crew(q.id))).join(', ') || '-', x.crewType, x.complete ? 'Complete' : x.issues.join(', ')].map(pdfTxt)) : [['None', '', '', '', '', '']],
-      didParseCell: h => { if (h.section === 'body' && h.column.index === 5 && h.cell.raw !== 'Complete') h.cell.styles.textColor = [190, 40, 40]; } }));
+    sub('D. Séances simulateur');
+    doc.autoTable(Object.assign({}, T2, { startY: y, head: [['Date', 'Horaire (UTC)', 'Instructeur', 'Stagiaires', 'Équipage', 'Statut'].map(pdfTxt)],
+      body: SIMS.length ? SIMS.map(x => [dCourt(x.day), `${hrC(x.start)}-${hrC(x.end)}`, x.instructors.map(q => who(crew(q.id))).join(', ') || '-', x.trainees.map(q => who(crew(q.id))).join(', ') || '-', EQUIP[x.crewType] || x.crewType, x.complete ? 'Complète' : x.issues.map(anomFr).join(', ')].map(pdfTxt)) : [['Néant', '', '', '', '', ''].map(pdfTxt)],
+      didParseCell: h => { if (h.section === 'body' && h.column.index === 5 && h.cell.raw !== pdfTxt('Complète')) h.cell.styles.textColor = [190, 40, 40]; } }));
     y = doc.lastAutoTable.finalY + 9;
-    sub('E. Pilot by pilot');
-    doc.autoTable(Object.assign({}, T2, { startY: y, head: [['Pilot', 'ID', 'Block', 'Duty', 'Flights', 'Duty days', 'Days off', 'Fri. off', 'SBY', 'SIM', 'Points']],
-      body: A.cs.map(c => { const s = st[c.id], nv = A.viol.filter(a => a.crewId === c.id).length; return [who(c) + (isInstr(c.id) ? ' (' + S.instructorRole + ')' : ''), c.id, HM(s.blockMin), HM(s.dutyMin), s.flightDuties, s.dutyDays, s.daysOff, s.fridaysOff.length, s.sby, s.sim, nv || '-'].map(pdfTxt); }),
-      styles: Object.assign({}, T2.styles, { fontSize: 7.8 }),
+    sub('E. Détail par pilote');
+    doc.autoTable(Object.assign({}, T2, { startY: y, head: [['Pilote', 'Matricule', 'Bloc', 'Service', 'Vols', 'Jours service', 'Jours repos', 'Ven. repos', 'Réserves', 'SIM', 'Points'].map(pdfTxt)],
+      body: A.cs.map(c => { const s = st[c.id], nv = A.viol.filter(a => a.crewId === c.id).length; return [who(c) + (isInstr(c.id) ? ' (' + S.instructorRole + ')' : ''), c.id, hC(s.blockMin), hC(s.dutyMin), s.flightDuties, s.dutyDays, s.daysOff, s.fridaysOff.length, s.sby, s.sim, nv || '-'].map(pdfTxt); }),
+      styles: Object.assign({}, T2.styles, { fontSize: 7.6 }),
       didParseCell: h => { if (h.section === 'body' && h.column.index === 10 && h.cell.raw !== '-') { h.cell.styles.textColor = [190, 40, 40]; h.cell.styles.fontStyle = 'bold'; } } }));
     y = doc.lastAutoTable.finalY + 6;
+    if (y > H - 25) { doc.addPage(); y = 22; }
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.3); doc.setTextColor(...GREY);
-    doc.text(doc.splitTextToSize(pdfTxt(`Rules applied: report ${S.reportMin} min before departure, release ${S.postMin} min after arrival; rest ${S.restBaseH} h at ${S.base} and ${S.restAwayH} h away; at most ${S.maxConsecDutyDays} consecutive duty days; at least ${S.minFridaysOff} Friday off; duty ${S.duty7MaxH} h / 7 days, ${S.duty28MaxH} h / 28 days; block ${S.block28MaxH} h / 28 days.`), TW), L, y);
-    // footer
+    doc.text(doc.splitTextToSize(pdfTxt(reglesFr()), TW), L, y);
     const n = doc.getNumberOfPages();
-    for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setDrawColor(...GREEN); doc.setLineWidth(0.3); doc.line(L, H - 12, RM, H - 12); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...GREY); doc.text(pdfTxt(`Tassili Airlines  -  Q400 Sector  -  ${M.ref}`), L, H - 7.5); doc.text(`${i} / ${n}`, RM, H - 7.5, { align: 'right' }); }
-    try { doc.save(`Q400_Roster_Review_${R.period.from.slice(0, 7)}.pdf`); toast('PDF downloaded'); } catch (e) { toast('Download blocked here. Open the app on GitHub to export.'); }
+    for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setDrawColor(...GREEN); doc.setLineWidth(0.3); doc.line(L, H - 12, RM, H - 12); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...GREY); doc.text(pdfTxt(`Tassili Airlines  -  Secteur Q400  -  ${M.ref}`), L, H - 7.5); doc.text(`${i} / ${n}`, RM, H - 7.5, { align: 'right' }); }
+    try { doc.save(`Note_Programme_Q400_${R.period.from.slice(0, 7)}.pdf`); toast('PDF téléchargé'); } catch (e) { toast('Téléchargement bloqué ici. Ouvrez l\'application sur GitHub.'); }
   }
 
   /* ---------- TRAINING ---------- */
