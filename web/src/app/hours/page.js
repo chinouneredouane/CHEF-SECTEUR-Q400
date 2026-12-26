@@ -25,6 +25,7 @@ export default function Hours() {
     <tr style={{ background: 'var(--panel2)' }}><td colSpan={2}><b>Subtotal {RANK[rank]}s ({L.length})</b></td><td className="mono"><b>{L.reduce((s, p) => s + p.duties, 0)}</b></td><td className="mono"><b>{HM(sub(L))}</b></td><td className="muted mono">avg {HM(L.length ? sub(L) / L.length : 0)}</td></tr>
   </>); };
   return (<>
+    {H.estimated && <div className="banner" style={{ marginBottom: 14 }}>Daily-update PDF: AIMS gives each pilot's monthly block total only. Pilot totals are exact; the block of each duty is estimated from its scheduled times, so the Captain / First Officer check allows a small margin.</div>}
     <div className="grid k4">
       <Kpi v={HM(H.sectorMin)} l="Sector block hours" s={`each flight counted once · ${H.captainDuties} Captain duties`} />
       <Kpi v={HM(H.cpMin)} l="Captains' hours" s={`${HM(H.cpPrimaryMin)} operating + ${HM(H.cpMin - H.cpPrimaryMin)} supervision`} />

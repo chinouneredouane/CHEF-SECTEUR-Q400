@@ -45,9 +45,13 @@ export const Store = {
       s.offCodes = [...new Set([...(s.offCodes || []), 'TEMP'])];
       s.neutralCodes = (s.neutralCodes || []).filter(c => c !== 'TEMP');
     }
+    if ((saved.settingsV || 1) < 3) {   // v3: codes of the daily-update PDFs (leave, sick leave, unavailable, new training codes)
+      s.offCodes = [...new Set([...(s.offCodes || []), 'CA', 'CM', 'INPV'])];
+      s.trainingCodes = [...new Set([...(s.trainingCodes || []), 'QTB', 'UPST', 'HAMP', 'QMS', 'CNLF', 'DIAI', 'IMEL'])];
+    }
     return s;
   },
-  saveSettings: s => set(K.settings, Object.assign({}, s, { settingsV: 2 })),
+  saveSettings: s => set(K.settings, Object.assign({}, s, { settingsV: 3 })),
   history: () => get(K.history, []),
   saveHistory: h => set(K.history, h),
   addHistory(entry) {

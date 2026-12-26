@@ -9,6 +9,9 @@ const contains = (big, small) => {
 };
 
 export function computeHours(R) {
+  // daily-update PDFs give only each pilot's monthly total: per-duty block is an estimate, so allow a margin
+  const est = !!R.blockEstimated;
+  const same = (a, b) => est ? Math.abs(a - b) <= Math.max(20, 0.15 * Math.max(a, b)) : a === b;
   const duties = [];
   for (const c of R.crews) for (const a of c.acts) {
     if (a.kind !== 'FLT' || a.dh) continue;
@@ -37,8 +40,8 @@ export function computeHours(R) {
     let status, ok = true;
     if (!fos.length) { status = 'No First Officer in this roster'; ok = false; }
     else if (outside.length) { status = 'Captain change en route (F/O duty is longer)'; }
-    else if (inside.length === 1 && sum === cp.block) status = 'Matched';
-    else if (sum === cp.block) status = `First Officer change en route (${inside.length} F/O)`;
+    else if (inside.length === 1 && same(sum, cp.block)) status = 'Matched';
+    else if (same(sum, cp.block)) status = `First Officer change en route (${inside.length} F/O)`;
     else { status = `Block differs: CPT ${cp.block} min / F/O ${sum} min`; ok = false; }
     rows.push({ cp, fos, status, ok, foMin: fos.reduce((s, f) => s + f.block, 0) });
   }
@@ -68,7 +71,7 @@ export function computeHours(R) {
   return {
     sectorMin, cpMin, foMin, pilotMin: cpMin + foMin, cpPrimaryMin, foOnlyMin: foOnly,
     supervisionMin: sum(extraCP) + sum(extraFO), extra, rows, anomalies: rows.filter(r => !r.ok),
-    captainDuties: CP.length, foDuties: FO.length, perDay, pilots
+    captainDuties: CP.length, foDuties: FO.length, perDay, pilots, estimated: est
   };
 }
 export default computeHours;

@@ -67,6 +67,7 @@ export default function Import() {
           <Kpi v={s.nr.crews.length} l="Pilots in the PDF" s={`${s.nr.crews.filter(c => c.rank === 'CP').length} Captains · ${s.nr.crews.filter(c => c.rank === 'FO').length} First Officers`} />
           <Kpi v={`${fd(s.nr.period.from).slice(0, 5)}–${fd(s.nr.period.to).slice(0, 5)}`} l="Period in the PDF" s={`${s.nr.period.days} days · ${monthLabel(s.nr.period.from.slice(0, 7))}`} />
           <Kpi v={s.mism.length || '✓'} l="Block check vs AIMS" s={s.mism.length ? 'pilot(s) differ — check before loading' : 'all totals match'} alert={s.mism.length > 0} />
+          <Kpi v={s.nr.issued || '—'} l="Issued by AIMS" s={s.nr.layout === 'daily' ? 'daily update · whole month' : 'monthly programme'} />
         </div>
         {s.mism.length > 0 && <p className="help" style={{ color: 'var(--red)' }}>Block totals differ for: {s.mism.map(c => c.name).join(', ')}</p>}
         {s.same && <p className="help" style={{ margin: '0 0 8px' }}>Same period as the current roster: here is what this version changes.</p>}

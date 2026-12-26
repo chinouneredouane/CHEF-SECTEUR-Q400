@@ -246,7 +246,7 @@ export function makeReport(ctx) {
     return { P, act };
   }
 
-  const reglesFr = () => `Règles appliquées : présentation ${S.reportMin} min avant le départ et fin de service ${S.postMin} min après l'arrivée ; repos minimum de ${S.restBaseH} h à ${S.base} et de ${S.restAwayH} h hors base ; ${S.maxConsecDutyDays} jours de service consécutifs au maximum ; au moins ${S.minFridaysOff} vendredi de repos ; temps de service limité à ${S.duty7MaxH} h sur 7 jours et ${S.duty28MaxH} h sur 28 jours ; heures bloc limitées à ${S.block28MaxH} h sur 28 jours ; les jours TEMP sont comptés comme jours de repos.`;
+  const reglesFr = () => `Règles appliquées : présentation ${S.reportMin} min avant le départ et fin de service ${S.postMin} min après l'arrivée ; repos minimum de ${S.restBaseH} h à ${S.base} et de ${S.restAwayH} h hors base ; ${S.maxConsecDutyDays} jours de service consécutifs au maximum ; au moins ${S.minFridaysOff} vendredi de repos ; temps de service limité à ${S.duty7MaxH} h sur 7 jours et ${S.duty28MaxH} h sur 28 jours ; heures bloc limitées à ${S.block28MaxH} h sur 28 jours ; les jours TEMP, CA (congé), CM (maladie) et INPV (indisponibilité) sont comptés comme jours non travaillés.${R.blockEstimated ? ` Les totaux d'heures bloc par pilote sont ceux d'AIMS ; la mise à jour quotidienne ne détaillant pas les heures bloc par service, leur répartition jour par jour est estimée à partir des horaires programmés.` : ''}`;
 
   async function auditPdf(A, M, T, opts = {}) {
     const jsPDF = await loadPdf();

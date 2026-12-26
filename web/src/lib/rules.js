@@ -15,14 +15,14 @@
     minFridaysOff: 1,         // per roster period
     fdpBaseH: 13, fdpPerSectorMin: 30, fdpFreeSectors: 2, fdpMinH: 9,
     duty7MaxH: 60, duty28MaxH: 190, block28MaxH: 100,
-    offCodes: ['RLH', 'ROFF', 'CONG', 'OFF', 'TEMP'],   // TEMP = off, awaiting licence after qualification
+    offCodes: ['RLH', 'ROFF', 'CONG', 'OFF', 'TEMP', 'CA', 'CM', 'INPV'],   // CA annual leave, CM sick leave, INPV unavailable   // TEMP = off, awaiting licence after qualification
     neutralCodes: ['AVLB', 'EOS'],  // neither duty nor day off (unknown meaning) – editable in Settings
     // training
     instructorIds: ['40771', '43088', '40509', '41947', '40542'],   // KADDECHE, TOUAZI, SOUCI, ZABI, DJEMLI
     instructorRole: 'TRI/TRE',
     flightMarks: { I: 'Instruction', C: 'Check', L: 'Line training', E: 'Examination' },
     simCodes: ['SIM', 'SIMI', 'SIMS', 'FFS', 'FTD'],
-    trainingCodes: ['QT4', 'ESET', 'ED', 'PER4', 'DGR', 'CRM', 'TCAS', 'PBN', 'CARA', 'MELC', 'PCFM', 'SUR1', 'SUR9', 'TRG', 'CRS', 'GND', 'LPC', 'OPC', 'LC'],
+    trainingCodes: ['QT4', 'ESET', 'ED', 'PER4', 'DGR', 'CRM', 'TCAS', 'PBN', 'CARA', 'MELC', 'PCFM', 'SUR1', 'SUR9', 'TRG', 'CRS', 'GND', 'LPC', 'OPC', 'LC', 'QTB', 'UPST', 'HAMP', 'QMS', 'CNLF', 'DIAI', 'IMEL'],
     medicalCodes: ['VM', 'VMC'],
     otherIgnore: ['OWN']   // codes left out of the "other" training list
   };

@@ -5,11 +5,12 @@
  * Output: a roster object (see README "Data model").
  */
   const TIME = /^\d{1,2}:\d{2}$/;
-  const FLT = /^\d{4}$/;
+  const FLT = /^\d{4}[A-Z]?$/;   // 1231D: AIMS suffix letter
   const APT = /^[A-Z]{3,4}$/;
   const HDR_DAY = /^([a-zéû]{3,4})(\d{2})$/i;
   const MONTHS = { jan: 0, fev: 1, 'fév': 1, feb: 1, mar: 2, avr: 3, apr: 3, mai: 4, may: 4, jun: 5, jui: 6, jul: 6, aou: 7, 'aoû': 7, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11, 'déc': 11 };
-  const TIMED_CODES = ['SBY', 'SIM', 'SIMI'];
+  const TIMED_CODES = ['SBY', 'SIM', 'SIMI', 'DA', 'DEP', 'RDV'];
+  const GROUND_STOP_MIN = 35;   // used only to estimate block when the PDF has no BLOCK row
 
   /* split pdf.js items into words with x0/x1/top, like pdfplumber.extract_words */
   function toWords(page) {
@@ -63,21 +64,50 @@
       starts.forEach((s, si) => {
         const top = s.top - 8, bot = si + 1 < starts.length ? starts[si + 1].top - 8 : 1e9;
         const blk = ws.filter(w => w.top >= top && w.top < bot);
+        // full-month layout: a BLOCK row (per-day block) at the bottom; daily-update layout: TAFB / DHDair / DHDgrd rows instead
         const blockRow = blk.find(w => w.text === 'BLOCK' && w.x0 < 25 && w.top > s.top + 30);
+        const tafb = blk.find(w => /^(TAFB|DHDair|DHDgrd|CREDIT)$/.test(w.text) && w.x0 < 25 && w.top > s.top + 30);
+        const cut = tafb ? (blockRow && blockRow.top > tafb.top ? null : tafb.top - 1) : null;
         const left = blk.filter(w => w.x1 < firstCol + 2).sort((a, b) => (Math.round(a.top) - Math.round(b.top)) || (a.x0 - b.x0)).map(w => w.text).join(' ').replace(/_+/g, ' ');
         const m = left.match(/ALG\s+(DH8\w)\s+(CP|FO|CC|PU|ST|SP)\s+(.*?)\s+(\d{4,6})\s+BLOCK\s*>\s*([\d:]+)/);
         if (!m) return;
         const days = Array.from({ length: hdr.length }, () => []);
         blk.filter(w => w.x1 >= firstCol + 2).sort((a, b) => (Math.round(a.top) - Math.round(b.top)) || (a.x0 - b.x0)).forEach(w => {
           if (/^_+$/.test(w.text)) return;
+          if (cut != null && w.top >= cut && !(blockRow && Math.abs(w.top - blockRow.top) < 2)) return;
+          if (blockRow && w.top > blockRow.top + 2) return;   // CREDIT row and below
           const c = colOf(w); if (c == null) return;
           const isBlock = blockRow && Math.abs(w.top - blockRow.top) < 2;
           days[c].push(isBlock ? '§' + w.text : w.text);
         });
-        crews.push(buildCrew({ type: m[1], rank: m[2], name: m[3].trim(), id: m[4], aimsBlock: m[5], page: pi + 1 }, days, at));
+        const crew = buildCrew({ type: m[1], rank: m[2], name: m[3].trim(), id: m[4], aimsBlock: m[5], page: pi + 1 }, days, at);
+        if (!blockRow) crew.noBlockRow = true;
+        crews.push(crew);
       });
     });
-    return { source: opts.source || 'AIMS PDF', importedAt: new Date().toISOString(), period, timesUTC: utc, crews };
+    const estimated = crews.length && crews.every(c => c.noBlockRow);
+    crews.forEach(c => { delete c.noBlockRow; });
+    if (estimated) estimateBlocks(crews);
+    const issued = (header.match(/(\d{1,2})\s+([a-zéû]{3,4})\.?\s+(\d{4})\s+FLIGHT/i) || []);
+    return { source: opts.source || 'AIMS PDF', importedAt: new Date().toISOString(), period, timesUTC: utc, crews,
+      layout: estimated ? 'daily' : 'month', blockEstimated: !!estimated,
+      issued: issued[0] ? `${issued[1]} ${issued[2]} ${issued[3]}` : null };
+  }
+
+  /* Daily-update layout: AIMS prints only each pilot's monthly block total. Each duty's block is estimated from its
+     scheduled times minus ground stops, then scaled so that every pilot's total equals the AIMS figure exactly. */
+  function estimateBlocks(crews) {
+    for (const c of crews) {
+      const legs = c.acts.filter(a => a.kind === 'FLT' && !a.dh && a.start && a.end);
+      const est = legs.map(a => Math.max(20, (Date.parse(a.end) - Date.parse(a.start)) / 6e4 - GROUND_STOP_MIN * Math.max(0, a.route.length - 2)));
+      const [h, m] = c.aimsBlock.split(':').map(Number), total = h * 60 + m, sum = est.reduce((x, y) => x + y, 0);
+      if (!legs.length || !sum) continue;
+      let given = 0;
+      const out = est.map(e => { const v = Math.floor(e * total / sum); given += v; return v; });
+      // largest remainders get the leftover minutes, so the pilot total matches AIMS to the minute
+      est.map((e, i) => [e * total / sum - out[i], i]).sort((a, b) => b[0] - a[0]).slice(0, total - given).forEach(([, i]) => out[i]++);
+      legs.forEach((a, i) => { a.block = out[i]; a.blockEst = true; });
+    }
   }
 
   function buildCrew(info, days, at) {
@@ -87,38 +117,45 @@
       const blk = raw.filter(t => t[0] === '§').map(t => mins(t.slice(1))).reduce((a, b) => a + b, 0);
       let toks = raw.filter(t => t[0] !== '§' && !/^(Total|Crew|Schedule|Reported:)$/.test(t));
       if (d === days.length - 1) toks = toks.filter(t => !/^\d{2}$/.test(t));
+      const dayCodes = [];
+      // the arrival of a duty that started the day before (or last month) is printed first: stations + end time [+ "/"]
+      const arrival = (cont) => {
+        const ti = toks.findIndex(t => TIME.test(t));
+        if (ti < 0) return false;
+        const head = toks.slice(0, ti + 1); let rest = toks.slice(ti + 1);
+        if (head.some(t => FLT.test(t))) return false;
+        if (rest[0] === '/') rest = rest.slice(1);
+        cont(head.filter(t => APT.test(t)), at(d, head[ti]));
+        toks = rest; return true;
+      };
+      if (open && toks.length && !FLT.test(toks[0]) && !TIMED_CODES.includes(toks[0])) {
+        const o = open; open = null;
+        if (arrival((route, end) => { o.route.push(...route); o.end = end; o.block += blk; o.spanDays.push(d); })) dayCodes.push('>');
+        else { o.route.push(...toks.filter(t => APT.test(t))); o.block += blk; o.spanDays.push(d); toks = []; dayCodes.push('>'); }
+      } else if (d === 0 && !TIMED_CODES.includes(toks[0]) && APT.test(toks[0] || '') && (APT.test(toks[1] || '') || TIME.test(toks[1] || ''))) {
+        if (arrival((route, end) => { carryIn = { route, end, block: blk }; })) dayCodes.push('>');
+      }
       let mark = null;
       if (/^[ICLEicle]$/.test(toks[0]) && toks.length > 1) { mark = toks[0]; toks = toks.slice(1); }
       const own = toks.length > 1 && toks.includes('OWN');
       if (own) toks = toks.filter(t => t !== 'OWN');
-      if (!toks.length) { codes.push(''); return; }
-      if (toks.length === 1 && toks[0] === '/') { codes.push('/'); return; }
-      if (open && !FLT.test(toks[0]) && !TIMED_CODES.includes(toks[0])) {
-        const times = toks.filter(t => TIME.test(t));
-        open.route.push(...toks.filter(t => APT.test(t)));
-        if (times.length) open.end = at(d, times[times.length - 1]);
-        open.block += blk; open.spanDays.push(d); open = null; codes.push('>'); return;
-      }
+      if (toks.length === 1 && toks[0] === '/') toks = [];
+      const times = toks.filter(t => TIME.test(t));
+      if (!toks.length) { codes.push(dayCodes.length ? dayCodes[0] : (raw.includes('/') ? '/' : '')); return; }
       if (FLT.test(toks[0])) {
-        const times = toks.filter(t => TIME.test(t));
         const a = { kind: 'FLT', flt: toks[0], day: d, start: at(d, times[0]), end: times.length > 1 ? at(d, times[times.length - 1]) : null,
-          route: toks.filter(t => APT.test(t)), dh: toks.includes('*'), block: blk, mark, own, spanDays: [d] };
-        if (!a.end) open = a; else open = null;
+          route: toks.filter(t => APT.test(t)), dh: toks.includes('*'), block: dayCodes.length ? 0 : blk, mark, own, spanDays: [d] };
+        if (a.end && Date.parse(a.end) <= Date.parse(a.start)) a.end = new Date(Date.parse(a.end) + 864e5).toISOString();
+        open = a.end ? null : a;
         acts.push(a); codes.push(toks[0]); return;
       }
-      const times = toks.filter(t => TIME.test(t));
-      if (TIMED_CODES.includes(toks[0]) && times.length === 2) {
-        let s = at(d, times[0]), e = at(d, times[1]);
+      if (TIMED_CODES.includes(toks[0]) && times.length >= 2) {
+        let s = at(d, times[0]), e = at(d, times[times.length - 1]);
         if (e <= s) e = new Date(Date.parse(e) + 864e5).toISOString();
         acts.push({ kind: toks[0], day: d, start: s, end: e, route: [], dh: false, block: 0, mark, own, spanDays: [d] });
         codes.push(toks[0]); return;
       }
-      // first day of the period: arrival of a duty that started in the previous month
-      if (d === 0 && times.length && toks.some(t => APT.test(t))) {
-        carryIn = { route: toks.filter(t => APT.test(t)), end: at(0, times[times.length - 1]), block: blk };
-        codes.push('>'); return;
-      }
-      codes.push(toks.join(' '));
+      codes.push(toks[0] && !TIME.test(toks[0]) && !APT.test(toks[1] || 'x') ? toks.filter(t => !TIME.test(t)).join(' ') : toks.join(' '));
     });
     return carryIn ? { ...info, codes, acts, carryIn } : { ...info, codes, acts };
   }
