@@ -28,7 +28,7 @@ export default function Import() {
       const cur = Store.roster(sample);
       const same = cur && cur.period.from === nr.period.from && cur.period.days === nr.period.days;
       const report = changeReport(same ? cur : null, nr, null, null, S, null);
-      const mism = nr.crews.filter(c => { const b = c.acts.reduce((s, a) => s + a.block, 0); const [h, m] = c.aimsBlock.split(':').map(Number); return b !== h * 60 + m; });
+      const mism = nr.blockMissing ? [] : nr.crews.filter(c => { const b = c.acts.reduce((s, a) => s + a.block, 0); const [h, m] = c.aimsBlock.split(':').map(Number); return b !== h * 60 + m; });
       setState({ nr, name: file.name, report, same, mism, cur });
     } catch (e) { console.error(e); setState({ err: e.message }); }
   };
@@ -66,7 +66,7 @@ export default function Import() {
         <div className="grid k4" style={{ marginBottom: 14 }}>
           <Kpi v={s.nr.crews.length} l="Pilots in the PDF" s={`${s.nr.crews.filter(c => c.rank === 'CP').length} Captains · ${s.nr.crews.filter(c => c.rank === 'FO').length} First Officers`} />
           <Kpi v={`${fd(s.nr.period.from).slice(0, 5)}–${fd(s.nr.period.to).slice(0, 5)}`} l="Period in the PDF" s={`${s.nr.period.days} days · ${monthLabel(s.nr.period.from.slice(0, 7))}`} />
-          <Kpi v={s.mism.length || '✓'} l="Block check vs AIMS" s={s.mism.length ? 'pilot(s) differ — check before loading' : 'all totals match'} alert={s.mism.length > 0} />
+          {s.nr.blockMissing ? <Kpi v="—" l="Flight hours" s="not in this PDF · duty times only" /> : <Kpi v={s.mism.length || '✓'} l="Block check vs AIMS" s={s.mism.length ? 'pilot(s) differ — check before loading' : 'all totals match'} alert={s.mism.length > 0} />}
           <Kpi v={s.nr.issued || '—'} l="Issued by AIMS" s={s.nr.layout === 'daily' ? 'daily update · whole month' : 'monthly programme'} />
         </div>
         {s.mism.length > 0 && <p className="help" style={{ color: 'var(--red)' }}>Block totals differ for: {s.mism.map(c => c.name).join(', ')}</p>}

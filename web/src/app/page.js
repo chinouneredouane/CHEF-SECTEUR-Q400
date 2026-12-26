@@ -27,7 +27,7 @@ export default function Dashboard() {
   return (<>
     <div className="grid k4">
       <Kpi v={cs.length} l="Pilots" s={`${cs.filter(c => c.rank === 'CP').length} Captains · ${cs.filter(c => c.rank === 'FO').length} First Officers`} />
-      <Kpi v={HM(tot('blockMin'))} l="Block hours" s={`avg ${HM(tot('blockMin') / cs.length)} per pilot`} />
+      {R.blockMissing ? <Kpi v="—" l="Block hours" s="not in this PDF (duty times only)" /> : <Kpi v={HM(tot('blockMin'))} l="Block hours" s={`avg ${HM(tot('blockMin') / cs.length)} per pilot`} />}
       <Kpi v={PAIRS.length} l="Flight duties" s={`${tot('sectors')} pilot-sectors`} />
       <Kpi v={cnt('VIOLATION')} l="Violations" s={`${cnt('AT LIMIT')} at limit · ${cnt('WARNING')} warnings`} alert={cnt('VIOLATION') > 0} href="/alerts/" />
       <Kpi v={TRN.length} l="Training events" s={`${SIMS.length} SIM sessions · ${TRN.filter(e => e.cat === 'Flight' && e.role !== 'Trainee').length} check flights`} href="/training/" />
@@ -61,8 +61,8 @@ export default function Dashboard() {
         {['CP', 'FO'].map(rk => { const L = cs.filter(c => c.rank === rk && st[c.id].flightDuties + st[c.id].sby > 0), avg = k => L.reduce((a, c) => a + st[c.id][k], 0) / Math.max(1, L.length);
           const A = { flightDuties: avg('flightDuties'), sectors: avg('sectors'), blockMin: avg('blockMin'), sby: avg('sby'), dutyDays: avg('dutyDays'), daysOff: avg('daysOff') };
           const cell = (c, k, f = x => x) => { const v = st[c.id][k], r = A[k] ? v / A[k] : 1; return <td className="mono" style={{ color: r > 1.2 ? 'var(--amber)' : r < 0.8 ? 'var(--blu)' : undefined }}>{f(v)}</td>; };
-          return [<tr key={rk + 'h'}><td colSpan={7} className="muted" style={{ fontWeight: 600 }}>{rk === 'CP' ? 'Captains' : 'First Officers'} · average {A.flightDuties.toFixed(1)} flights · {HM(A.blockMin)} block · {A.sby.toFixed(1)} SBY</td></tr>,
-            ...cs.filter(c => c.rank === rk).sort((a, b) => st[b.id].blockMin - st[a.id].blockMin).map(c => <tr key={c.id}><td><Link href={`/crew/?id=${c.id}`}>{c.name}</Link></td>{cell(c, 'flightDuties')}{cell(c, 'sectors')}{cell(c, 'blockMin', HM)}{cell(c, 'sby')}{cell(c, 'dutyDays')}{cell(c, 'daysOff')}</tr>)];
+          return [<tr key={rk + 'h'}><td colSpan={7} className="muted" style={{ fontWeight: 600 }}>{rk === 'CP' ? 'Captains' : 'First Officers'} · average {A.flightDuties.toFixed(1)} flights {R.blockMissing ? '' : `· ${HM(A.blockMin)} block`} · {A.sby.toFixed(1)} SBY</td></tr>,
+            ...cs.filter(c => c.rank === rk).sort((a, b) => st[b.id].blockMin - st[a.id].blockMin).map(c => <tr key={c.id}><td><Link href={`/crew/?id=${c.id}`}>{c.name}</Link></td>{cell(c, 'flightDuties')}{cell(c, 'sectors')}{R.blockMissing ? <td className="dim">—</td> : cell(c, 'blockMin', HM)}{cell(c, 'sby')}{cell(c, 'dutyDays')}{cell(c, 'daysOff')}</tr>)];
         })}
       </tbody></table></div>
     </Card>

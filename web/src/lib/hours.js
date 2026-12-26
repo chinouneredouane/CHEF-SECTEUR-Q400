@@ -10,7 +10,7 @@ const contains = (big, small) => {
 
 export function computeHours(R) {
   // daily-update PDFs give only each pilot's monthly total: per-duty block is an estimate, so allow a margin
-  const est = !!R.blockEstimated;
+  const est = false;
   const same = (a, b) => est ? Math.abs(a - b) <= Math.max(20, 0.15 * Math.max(a, b)) : a === b;
   const duties = [];
   for (const c of R.crews) for (const a of c.acts) {

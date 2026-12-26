@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import FTL from '@/lib/rules';
 import Store from '@/lib/store';
 import { makeFmt, BASE } from '@/lib/fmt';
+import { toFlightTimes } from '@/lib/parser';
 
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
@@ -60,11 +61,11 @@ export function AppProvider({ children }) {
   // ---- derived data, computed once per change (fast page switches) ----
   const value = useMemo(() => {
     if (!unlocked) return { unlocked, unlock, online, toast, ask };
-    const R = Store.roster(sample);
     const S = Store.settings();
+    const R = toFlightTimes(Store.roster(sample), S);
     const base = { unlocked, unlock, online, toast, ask, refresh, setDrawer, R, S, Store, sample };
     if (!R) return base;
-    const PREV = Store.previous(R);
+    const PREV = toFlightTimes(Store.previous(R), S);
     const EV = FTL.evaluateWithHistory(R, PREV, S);
     const monthKeys = Store.monthKeys();
     const PAIRS = FTL.pairings(R);

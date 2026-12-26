@@ -24,8 +24,11 @@ export default function Hours() {
     {L.map(p => <tr key={p.c.id}><td><Link href={`/crew/?id=${p.c.id}`}>{p.c.name}</Link> {isInstr(p.c.id) && <span className="pill tri">{S.instructorRole}</span>}</td><td className="mono">{p.c.id}</td><td className="mono">{p.duties}</td><td className="mono">{HM(p.blockMin)}</td><td><div className="tr" style={{ height: 8, background: 'var(--panel2)', borderRadius: 3, position: 'relative', minWidth: 80 }}><div className={`fl ${rank}`} style={{ position: 'absolute', inset: 0, width: `${p.blockMin / Math.max(1, ...H.pilots.map(x => x.blockMin)) * 100}%`, borderRadius: 3, background: rank === 'CP' ? 'var(--amber)' : '#6fc3ee' }} /></div></td></tr>)}
     <tr style={{ background: 'var(--panel2)' }}><td colSpan={2}><b>Subtotal {RANK[rank]}s ({L.length})</b></td><td className="mono"><b>{L.reduce((s, p) => s + p.duties, 0)}</b></td><td className="mono"><b>{HM(sub(L))}</b></td><td className="muted mono">avg {HM(L.length ? sub(L) / L.length : 0)}</td></tr>
   </>); };
+  if (R.blockMissing) return (<Card title="Block hours">
+    <p className="help" style={{ marginTop: 0 }}>Flight hours are not in this PDF: this daily update shows duty times only. Block hours will appear when the PDF includes them.</p>
+    <p className="help">Monthly totals printed by AIMS (for information): {R.crews.filter(c => c.aimsBlock !== '0:00').map(c => `${c.name} ${c.aimsBlock}`).join(' · ')}</p>
+  </Card>);
   return (<>
-    {H.estimated && <div className="banner" style={{ marginBottom: 14 }}>Daily-update PDF: AIMS gives each pilot's monthly block total only. Pilot totals are exact; the block of each duty is estimated from its scheduled times, so the Captain / First Officer check allows a small margin.</div>}
     <div className="grid k4">
       <Kpi v={HM(H.sectorMin)} l="Sector block hours" s={`each flight counted once · ${H.captainDuties} Captain duties`} />
       <Kpi v={HM(H.cpMin)} l="Captains' hours" s={`${HM(H.cpPrimaryMin)} operating + ${HM(H.cpMin - H.cpPrimaryMin)} supervision`} />

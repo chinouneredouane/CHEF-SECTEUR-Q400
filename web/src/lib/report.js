@@ -96,13 +96,13 @@ export function makeReport(ctx) {
   function drawPilot(doc, id) {
     const c = crew(id), st = EV.stats[id];
     header(doc, `${c.name} - ${RANK[c.rank] || c.rank}${isInstr(id) ? ' ' + S.instructorRole : ''}`, `ID ${c.id} · ${c.type} · Roster ${fmtDate(0)} to ${fmtDate(R.period.days - 1)}/${R.period.to.slice(0, 4)}`);
-    const y = kpiRow(doc, 30, [[HM(st.blockMin), 'Block hours'], [HM(st.dutyMin), 'Duty hours'], [String(st.flightDuties), 'Flight duties'], [String(st.sectors), 'Sectors'], [String(st.dutyDays), 'Duty days'], [String(st.daysOff), 'Days off'], [st.fridaysOff.length ? st.fridaysOff.map(x => String(x).padStart(2, '0')).join(', ') : 'none', 'Fridays off'], [String(EV.alerts.filter(a => a.crewId === id).length), 'Alerts']]);
+    const y = kpiRow(doc, 30, [[R.blockMissing ? 'n/a' : HM(st.blockMin), 'Block hours'], [HM(st.dutyMin), 'Duty hours'], [String(st.flightDuties), 'Flight duties'], [String(st.sectors), 'Sectors'], [String(st.dutyDays), 'Duty days'], [String(st.daysOff), 'Days off'], [st.fridaysOff.length ? st.fridaysOff.map(x => String(x).padStart(2, '0')).join(', ') : 'none', 'Fridays off'], [String(EV.alerts.filter(a => a.crewId === id).length), 'Alerts']]);
     const rows = scheduleRows(c);
     const fill = { flt: [225, 240, 250], dh: [235, 244, 250], sby: [237, 232, 252], sim: [222, 246, 238], gnd: [252, 236, 222], cont: [240, 246, 250] };
     doc.autoTable(Object.assign({}, TBL, { startY: y,
       head: [['Date', 'Activity', 'Route', 'Report Z / LT', 'STD Z', 'STA Z', 'Release Z / LT', 'Block', 'FDP', 'Alerts']],
       body: rows.map(r => [r.date, r.act, r.route, r.rep, r.std, r.sta, r.rel, r.blk, r.fdp, r.note].map(pdfTxt))
-        .concat([[{ content: pdfTxt(`Total block ${HM(st.blockMin)} · duty ${HM(st.dutyMin)} · ${st.flightDuties} flight duties · ${st.sectors} sectors`), colSpan: 10, styles: { fontStyle: 'bold', fillColor: [233, 238, 246] } }]]),
+        .concat([[{ content: pdfTxt(`Total block ${R.blockMissing ? 'n/a' : HM(st.blockMin)} · duty ${HM(st.dutyMin)} · ${st.flightDuties} flight duties · ${st.sectors} sectors`), colSpan: 10, styles: { fontStyle: 'bold', fillColor: [233, 238, 246] } }]]),
       columnStyles: { 0: { cellWidth: 20 }, 1: { cellWidth: 32, fontStyle: 'bold' }, 2: { cellWidth: 40 }, 9: { cellWidth: 62, fontSize: 7 } },
       didParseCell: h => { if (h.section !== 'body') return; const r = rows[h.row.index]; if (!r) return; if (fill[r.cls] && h.column.index <= 1) h.cell.styles.fillColor = fill[r.cls]; if (r.fri && h.column.index === 0) h.cell.styles.textColor = [180, 110, 0]; if (h.column.index === 9 && r.sev) h.cell.styles.textColor = sevColor[r.sev]; }
     }));
@@ -141,7 +141,7 @@ export function makeReport(ctx) {
     if (noFri.length) obs.push(`${noFri.length} pilot(s) without the required Friday off: ${noFri.map(c => c.name).join(', ')}.`);
     if (low.length) obs.push(`Low flying activity (below 60% of the active-pilot average of ${HM(avgAll)}): ${low.map(c => `${c.name} ${HM(st[c.id].blockMin)}`).join(', ')}.`);
     if (inactive.length) obs.push(`No flight duty this period: ${inactive.map(c => c.name).join(', ')}.`);
-    obs.push(`Highest block hours: ${top.map(c => `${c.name} ${HM(st[c.id].blockMin)}`).join(', ')} (limit ${S.block28MaxH} h / 28 days).`);
+    if (!R.blockMissing) obs.push(`Highest block hours: ${top.map(c => `${c.name} ${HM(st[c.id].blockMin)}`).join(', ')} (limit ${S.block28MaxH} h / 28 days).`);
     obs.push(`${sbyTotal} standby duties planned (${(sbyTotal / Math.max(1, sum(cs, 'flightDuties') + sbyTotal) * 100).toFixed(0)}% of flight + standby duties).`);
     obs.push(`Training: ${tr.sim} simulator sessions (${tr.simi} as instructor), ${tr.flt} check/instruction flight entries, ${tr.gnd} ground-training days, ${tr.trainees} pilot(s) under training.`);
     if (hist.length) obs.push(`${hist.length} roster update(s) recorded (${hist.filter(h => h.type === 'import').length} PDF import, ${hist.filter(h => h.type === 'swap').length} swap${hist.some(h => h.override) ? ', including override approvals' : ''}).`);
@@ -157,6 +157,7 @@ export function makeReport(ctx) {
   const au = c => (c.rank === 'CP' ? 'au ' : "à l'") + who(c);
   const Le = c => (c.rank === 'CP' ? 'Le ' : "L'") + who(c);
   const hC = m => `${Math.floor(m / 60)}h${String(Math.round(m % 60)).padStart(2, '0')}`;
+  const hB = m => R.blockMissing ? 'n.c.' : hC(m);   // non communiqué
   const hrC = iso => iso ? `${iso.slice(11, 13)}h${iso.slice(14, 16)}` : '';
   const etList = a => a.length <= 1 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' et ' + a[a.length - 1];
   const dFr = d => { const x = dateOf(d); return `${x.getUTCDate() === 1 ? '1er' : x.getUTCDate()} ${MOIS[x.getUTCMonth()]}`; };
@@ -200,7 +201,8 @@ export function makeReport(ctx) {
       return main.length ? `en formation ${main.join(' et ')}` : '';
     };
     const lowTxt = A.low.map(c => { const mo = motif(c); return `${le(c)} (${hFr(st[c.id].blockMin)}${mo ? ', ' + mo : ''})`; });
-    P.push(`Le programme totalise environ ${grosH(A.sum(cs, 'blockMin'))} heures bloc réparties sur ${PAIRS.length} services de vol. La moyenne s'établit à ${hFr(A.avg(cps, 'blockMin'))} pour les commandants de bord et à ${hFr(A.avg(fos, 'blockMin'))} pour les officiers pilotes de ligne. Les pilotes les plus sollicités sont ${etList(byB.slice(0, 3).map(c => `${le(c)} (${hFr(st[c.id].blockMin)})`))}, valeurs inférieures à la limite de ${S.block28MaxH} heures sur 28 jours.${lowTxt.length ? ` Une activité de vol réduite est relevée pour ${etList(lowTxt)}.` : ''}`);
+    if (R.blockMissing) P.push(`La mise à jour transmise par la programmation ne comporte pas les heures de vol : seuls les horaires de service y figurent. L'analyse des heures bloc sera établie dès réception d'un programme les mentionnant.`);
+    else P.push(`Le programme totalise environ ${grosH(A.sum(cs, 'blockMin'))} heures bloc réparties sur ${PAIRS.length} services de vol. La moyenne s'établit à ${hFr(A.avg(cps, 'blockMin'))} pour les commandants de bord et à ${hFr(A.avg(fos, 'blockMin'))} pour les officiers pilotes de ligne. Les pilotes les plus sollicités sont ${etList(byB.slice(0, 3).map(c => `${le(c)} (${hFr(st[c.id].blockMin)})`))}, valeurs inférieures à la limite de ${S.block28MaxH} heures sur 28 jours.${lowTxt.length ? ` Une activité de vol réduite est relevée pour ${etList(lowTxt)}.` : ''}`);
     const temps = cs.filter(c => tempDays(c) > 0);
     if (temps.length === 1) P.push(`${Le(temps[0])} totalise ${plFr(tempDays(temps[0]), 'jour', 'jours')} en position TEMP. Ces journées sont comptabilisées comme jours de repos, dans l'attente de la délivrance de la licence à l'issue de la qualification.`);
     else if (temps.length) P.push(`Les jours en position TEMP concernent ${etList(temps.map(c => `${le(c)} (${plFr(tempDays(c), 'jour', 'jours')})`))}. Ces journées sont comptabilisées comme jours de repos, dans l'attente de la délivrance de la licence à l'issue de la qualification.`);
@@ -246,7 +248,7 @@ export function makeReport(ctx) {
     return { P, act };
   }
 
-  const reglesFr = () => `Règles appliquées : présentation ${S.reportMin} min avant le départ et fin de service ${S.postMin} min après l'arrivée ; repos minimum de ${S.restBaseH} h à ${S.base} et de ${S.restAwayH} h hors base ; ${S.maxConsecDutyDays} jours de service consécutifs au maximum ; au moins ${S.minFridaysOff} vendredi de repos ; temps de service limité à ${S.duty7MaxH} h sur 7 jours et ${S.duty28MaxH} h sur 28 jours ; heures bloc limitées à ${S.block28MaxH} h sur 28 jours ; les jours TEMP, CA (congé), CM (maladie) et INPV (indisponibilité) sont comptés comme jours non travaillés.${R.blockEstimated ? ` Les totaux d'heures bloc par pilote sont ceux d'AIMS ; la mise à jour quotidienne ne détaillant pas les heures bloc par service, leur répartition jour par jour est estimée à partir des horaires programmés.` : ''}`;
+  const reglesFr = () => `Règles appliquées : présentation ${S.reportMin} min avant le départ et fin de service ${S.postMin} min après l'arrivée ; repos minimum de ${S.restBaseH} h à ${S.base} et de ${S.restAwayH} h hors base ; ${S.maxConsecDutyDays} jours de service consécutifs au maximum ; au moins ${S.minFridaysOff} vendredi de repos ; temps de service limité à ${S.duty7MaxH} h sur 7 jours et ${S.duty28MaxH} h sur 28 jours ; heures bloc limitées à ${S.block28MaxH} h sur 28 jours ; les jours TEMP, CA (congé), CM (maladie) et INPV (indisponibilité) sont comptés comme jours non travaillés.${R.timesAreDuty ? ` Les horaires de la mise à jour étant des horaires de service (présentation et fin de service), les heures de départ et d'arrivée en ont été déduites.` : ''}`;
 
   async function auditPdf(A, M, T, opts = {}) {
     const jsPDF = await loadPdf();
@@ -294,7 +296,7 @@ export function makeReport(ctx) {
     const dec = v => v.toFixed(1).replace('.', ',');
     sub('A. Chiffres clés');
     doc.autoTable(Object.assign({}, T2, { startY: y, head: [['', 'Pilotes', 'Total bloc', 'Moyenne', 'Maximum', 'Minimum', 'Jours service (moy.)', 'Jours repos (moy.)'].map(pdfTxt)],
-      body: [['Commandants de bord', A.cp], ['Officiers pilotes de ligne', A.fo], ['Ensemble', A.cs]].map(([l, Ls]) => { const b = Ls.map(c => st[c.id].blockMin); return [l, Ls.length, hC(A.sum(Ls, 'blockMin')), hC(A.avg(Ls, 'blockMin')), hC(Math.max(...b)), hC(Math.min(...b)), dec(A.avg(Ls, 'dutyDays')), dec(A.avg(Ls, 'daysOff'))].map(pdfTxt); }) }));
+      body: [['Commandants de bord', A.cp], ['Officiers pilotes de ligne', A.fo], ['Ensemble', A.cs]].map(([l, Ls]) => { const b = Ls.map(c => st[c.id].blockMin); return [l, Ls.length, hB(A.sum(Ls, 'blockMin')), hB(A.avg(Ls, 'blockMin')), hB(Math.max(...b)), hB(Math.min(...b)), dec(A.avg(Ls, 'dutyDays')), dec(A.avg(Ls, 'daysOff'))].map(pdfTxt); }) }));
     y = doc.lastAutoTable.finalY + 9;
     sub('B. Points à corriger');
     doc.autoTable(Object.assign({}, T2, { startY: y, head: [['Pilote', 'Date', 'Règle', 'Détail'].map(pdfTxt)],
@@ -310,7 +312,7 @@ export function makeReport(ctx) {
     y = doc.lastAutoTable.finalY + 9;
     sub('E. Détail par pilote');
     doc.autoTable(Object.assign({}, T2, { startY: y, head: [['Pilote', 'Matricule', 'Bloc', 'Service', 'Vols', 'Jours service', 'Jours repos', 'Ven. repos', 'Réserves', 'SIM', 'Points'].map(pdfTxt)],
-      body: A.cs.map(c => { const s = st[c.id], nv = A.viol.filter(a => a.crewId === c.id).length; return [who(c) + (isInstr(c.id) ? ' (' + S.instructorRole + ')' : ''), c.id, hC(s.blockMin), hC(s.dutyMin), s.flightDuties, s.dutyDays, s.daysOff, s.fridaysOff.length, s.sby, s.sim, nv || '-'].map(pdfTxt); }),
+      body: A.cs.map(c => { const s = st[c.id], nv = A.viol.filter(a => a.crewId === c.id).length; return [who(c) + (isInstr(c.id) ? ' (' + S.instructorRole + ')' : ''), c.id, hB(s.blockMin), hC(s.dutyMin), s.flightDuties, s.dutyDays, s.daysOff, s.fridaysOff.length, s.sby, s.sim, nv || '-'].map(pdfTxt); }),
       styles: Object.assign({}, T2.styles, { fontSize: 7.6 }),
       didParseCell: h => { if (h.section === 'body' && h.column.index === 10 && h.cell.raw !== '-') { h.cell.styles.textColor = [190, 40, 40]; h.cell.styles.fontStyle = 'bold'; } } }));
     y = doc.lastAutoTable.finalY + 6;

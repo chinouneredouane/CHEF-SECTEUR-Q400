@@ -40,6 +40,7 @@ function Audit() {
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   };
   const { who, dCourt, hFr, heureFr, periodeFr, REGLE, EQUIP, anomFr, detailFr, calcFr, reglesFr } = rep;
+  const hb = v => app.R.blockMissing ? 'n.c.' : hFr(v);   // non communiqué: the PDF has no flight hours
   const st = A.st;
   const today = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
   const upd = k => e => setM(m => ({ ...m, [k]: e.target.value }));
@@ -85,7 +86,7 @@ function Audit() {
         <h3 className="annex">Annexe A - Chiffres clés</h3>
         <table className="mt"><thead><tr><th /><th>Pilotes</th><th>Total bloc</th><th>Moyenne</th><th>Maximum</th><th>Minimum</th><th>Jours de service (moy.)</th><th>Jours de repos (moy.)</th></tr></thead><tbody>
           {[['Commandants de bord', A.cp], ['Officiers pilotes de ligne', A.fo], ['Ensemble', A.cs]].map(([l, L]) => { const b = L.map(c => st[c.id].blockMin); return (
-            <tr key={l}><td>{l}</td><td>{L.length}</td><td>{hFr(A.sum(L, 'blockMin'))}</td><td>{hFr(A.avg(L, 'blockMin'))}</td><td>{hFr(Math.max(...b))}</td><td>{hFr(Math.min(...b))}</td><td>{dec(A.avg(L, 'dutyDays'))}</td><td>{dec(A.avg(L, 'daysOff'))}</td></tr>); })}
+            <tr key={l}><td>{l}</td><td>{L.length}</td><td>{hb(A.sum(L, 'blockMin'))}</td><td>{hb(A.avg(L, 'blockMin'))}</td><td>{hb(Math.max(...b))}</td><td>{hb(Math.min(...b))}</td><td>{dec(A.avg(L, 'dutyDays'))}</td><td>{dec(A.avg(L, 'daysOff'))}</td></tr>); })}
         </tbody></table>
         <h3 className="annex">Annexe B - Points à corriger</h3>
         {A.viol.length ? <table className="mt"><thead><tr><th>Pilote</th><th>Date</th><th>Règle</th><th>Détail</th></tr></thead><tbody>
@@ -93,7 +94,7 @@ function Audit() {
         </tbody></table> : <p>Néant.</p>}
         <h3 className="annex">Annexe C - Activité des instructeurs {S.instructorRole}</h3>
         <table className="mt"><thead><tr><th>Instructeur</th><th>Séances simulateur</th><th>Vols de contrôle</th><th>Jours sol</th><th>Bloc</th></tr></thead><tbody>
-          {A.instr.map(x => <tr key={x.c.id}><td>{who(x.c)}</td><td>{x.simi}</td><td>{x.fi}</td><td>{x.gnd}</td><td>{hFr(x.blk)}</td></tr>)}
+          {A.instr.map(x => <tr key={x.c.id}><td>{who(x.c)}</td><td>{x.simi}</td><td>{x.fi}</td><td>{x.gnd}</td><td>{hb(x.blk)}</td></tr>)}
         </tbody></table>
         <h3 className="annex">Annexe D - Séances simulateur</h3>
         <table className="mt"><thead><tr><th>Date</th><th>Horaire (UTC)</th><th>Instructeur</th><th>Stagiaires</th><th>Équipage</th><th>Statut</th></tr></thead><tbody>
@@ -102,7 +103,7 @@ function Audit() {
         <h3 className="annex">Annexe E - Détail par pilote</h3>
         <table className="mt sm"><thead><tr><th>Pilote</th><th>Matricule</th><th>Bloc</th><th>Service</th><th>Vols</th><th>Jours service</th><th>Jours repos</th><th>Ven. repos</th><th>Réserves</th><th>SIM</th><th>Points</th></tr></thead><tbody>
           {A.cs.map(c => { const s = st[c.id], nv = A.viol.filter(a => a.crewId === c.id).length; return (
-            <tr key={c.id}><td>{who(c)}{isInstr(c.id) && <> <span className="tr">{S.instructorRole}</span></>}</td><td>{c.id}</td><td>{hFr(s.blockMin)}</td><td>{hFr(s.dutyMin)}</td><td>{s.flightDuties}</td><td>{s.dutyDays}</td><td>{s.daysOff}</td><td>{s.fridaysOff.length}</td><td>{s.sby}</td><td>{s.sim}</td><td className={nv ? 'bad' : ''}>{nv || '–'}</td></tr>); })}
+            <tr key={c.id}><td>{who(c)}{isInstr(c.id) && <> <span className="tr">{S.instructorRole}</span></>}</td><td>{c.id}</td><td>{hb(s.blockMin)}</td><td>{hFr(s.dutyMin)}</td><td>{s.flightDuties}</td><td>{s.dutyDays}</td><td>{s.daysOff}</td><td>{s.fridaysOff.length}</td><td>{s.sby}</td><td>{s.sim}</td><td className={nv ? 'bad' : ''}>{nv || '–'}</td></tr>); })}
         </tbody></table>
         <p className="fine">{reglesFr()} Programme source : {R.source}.</p>
       </div>

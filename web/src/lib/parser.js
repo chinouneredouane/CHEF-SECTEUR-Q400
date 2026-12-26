@@ -10,7 +10,6 @@
   const HDR_DAY = /^([a-zéû]{3,4})(\d{2})$/i;
   const MONTHS = { jan: 0, fev: 1, 'fév': 1, feb: 1, mar: 2, avr: 3, apr: 3, mai: 4, may: 4, jun: 5, jui: 6, jul: 6, aou: 7, 'aoû': 7, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11, 'déc': 11 };
   const TIMED_CODES = ['SBY', 'SIM', 'SIMI', 'DA', 'DEP', 'RDV'];
-  const GROUND_STOP_MIN = 35;   // used only to estimate block when the PDF has no BLOCK row
 
   /* split pdf.js items into words with x0/x1/top, like pdfplumber.extract_words */
   function toWords(page) {
@@ -85,29 +84,21 @@
         crews.push(crew);
       });
     });
-    const estimated = crews.length && crews.every(c => c.noBlockRow);
-    crews.forEach(c => { delete c.noBlockRow; });
-    if (estimated) estimateBlocks(crews);
+    // daily-update layout (TAFB rows, no BLOCK row): no flight hours, and duty times (report → release) instead of STD → STA
+    const daily = crews.length > 0 && crews.every(c => c.noBlockRow);
+    crews.forEach(c => { delete c.noBlockRow; if (daily) c.acts.forEach(a => { a.block = 0; }); });
     const issued = (header.match(/(\d{1,2})\s+([a-zéû]{3,4})\.?\s+(\d{4})\s+FLIGHT/i) || []);
     return { source: opts.source || 'AIMS PDF', importedAt: new Date().toISOString(), period, timesUTC: utc, crews,
-      layout: estimated ? 'daily' : 'month', blockEstimated: !!estimated,
+      layout: daily ? 'daily' : 'month', blockMissing: daily, timesAreDuty: daily,
       issued: issued[0] ? `${issued[1]} ${issued[2]} ${issued[3]}` : null };
   }
 
-  /* Daily-update layout: AIMS prints only each pilot's monthly block total. Each duty's block is estimated from its
-     scheduled times minus ground stops, then scaled so that every pilot's total equals the AIMS figure exactly. */
-  function estimateBlocks(crews) {
-    for (const c of crews) {
-      const legs = c.acts.filter(a => a.kind === 'FLT' && !a.dh && a.start && a.end);
-      const est = legs.map(a => Math.max(20, (Date.parse(a.end) - Date.parse(a.start)) / 6e4 - GROUND_STOP_MIN * Math.max(0, a.route.length - 2)));
-      const [h, m] = c.aimsBlock.split(':').map(Number), total = h * 60 + m, sum = est.reduce((x, y) => x + y, 0);
-      if (!legs.length || !sum) continue;
-      let given = 0;
-      const out = est.map(e => { const v = Math.floor(e * total / sum); given += v; return v; });
-      // largest remainders get the leftover minutes, so the pilot total matches AIMS to the minute
-      est.map((e, i) => [e * total / sum - out[i], i]).sort((a, b) => b[0] - a[0]).slice(0, total - given).forEach(([, i]) => out[i]++);
-      legs.forEach((a, i) => { a.block = out[i]; a.blockEst = true; });
-    }
+  /* Duty times (report → release) to flight times (STD → STA), so the FTL rules can add report/release as usual. */
+  export function toFlightTimes(R, S) {
+    if (!R || !R.timesAreDuty || R._flightTimes) return R;
+    const sh = (iso, m) => iso && new Date(Date.parse(iso) + m * 6e4).toISOString();
+    return { ...R, _flightTimes: true, crews: R.crews.map(c => ({ ...c, acts: c.acts.map(a => a.kind !== 'FLT' ? a :
+      { ...a, start: sh(a.start, S.reportMin), end: a.end && sh(a.end, -(a.dh ? S.dhPostMin : S.postMin)) }) })) };
   }
 
   function buildCrew(info, days, at) {
