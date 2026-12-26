@@ -4,6 +4,8 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useApp } from './AppContext';
 import { RANK } from '@/lib/fmt';
+import { monthLabel } from '@/lib/months';
+import Store from '@/lib/store';
 
 const NAV = [
   ['/', '◧', 'Dashboard'], ['/roster/', '▦', 'Roster'], ['/rosters/', '☰', 'Pilot rosters'], ['/hours/', '◷', 'Block hours'], ['/rotations/', '⇢', 'Rotations'], ['/alerts/', '!', 'Alerts'],
@@ -54,7 +56,9 @@ export default function Shell({ children }) {
   const path = usePathname() || '/';
   const p = path.endsWith('/') ? path : path + '/';
   if (!app.unlocked) return <Lock />;
-  const { R, EV, swaps, online, F } = app;
+  const { R, EV, swaps, online, F, history = [], monthKeys = [], refresh } = app;
+  const unack = history.find(h => h.type === 'import' && h.reports && !h.ack);
+  const curKey = R ? R.period.from.slice(0, 7) : null;
   const viol = EV ? EV.alerts.filter(a => a.sev === 'VIOLATION').length : 0;
   const pend = (swaps || []).filter(s => s.status === 'pending').length;
   return (
@@ -73,12 +77,14 @@ export default function Shell({ children }) {
       </aside>
       <div className="main">
         <header className="top">
-          <div><h1>{TITLE[p] || 'Q400 CS'}</h1>{R && <div className="meta">{F.fmtDate(0)} – {F.fmtDate(R.period.days - 1)} · {R.crews.length} pilots · {R.source}</div>}</div>
+          <div><h1>{TITLE[p] || 'Q400 CS'}</h1>{R && <div className="meta">{monthLabel(R.period.from.slice(0, 7))} · {R.crews.length} pilots · {R.source}{EV && EV.history ? ` · checked with ${monthLabel(EV.history)}` : ''}</div>}</div>
           <span className="sp" />
           {!online && <span className="net">Offline</span>}
+          {monthKeys.length > 1 && <select className="inp" id="month" value={curKey} onChange={e => { Store.setActive(e.target.value); refresh(); }} title="Roster month">{monthKeys.map(k => <option key={k} value={k}>{monthLabel(k)}</option>)}</select>}
           {R && <Search />}
           <Link className="btn pri" href="/import/">Import PDF</Link>
         </header>
+        {unack && p !== '/import/' && <Link href="/import/" className="banner">Roster updated from <b>{unack.source}</b> — {unack.summary}. Review and acknowledge →</Link>}
         <main className="view" key={p}>{R || p === '/import/' || p === '/settings/' ? children : <div className="empty">No roster loaded. <Link href="/import/">Import a PDF</Link></div>}</main>
       </div>
     </div>

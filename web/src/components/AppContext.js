@@ -58,7 +58,9 @@ export function AppProvider({ children }) {
     const S = Store.settings();
     const base = { unlocked, unlock, online, toast, ask, refresh, setDrawer, R, S, Store, sample };
     if (!R) return base;
-    const EV = FTL.evaluate(R, S);
+    const PREV = Store.previous(R);
+    const EV = FTL.evaluateWithHistory(R, PREV, S);
+    const monthKeys = Store.monthKeys();
     const PAIRS = FTL.pairings(R);
     const PAIRIDX = new Map(PAIRS.map(p => [p.key, p]));
     const ALIDX = {};
@@ -67,7 +69,7 @@ export function AppProvider({ children }) {
     const SIMS = FTL.simSessions(R, S);
     const crewMap = new Map(R.crews.map(c => [c.id, c]));
     const isInstr = id => (S.instructorIds || []).includes(id);
-    return { ...base, EV, PAIRS, PAIRIDX, ALIDX, TRN, SIMS, F: makeFmt(R, S), crew: id => crewMap.get(id), isInstr, swaps: Store.swaps(), history: Store.history() };
+    return { ...base, EV, PREV, monthKeys, PAIRS, PAIRIDX, ALIDX, TRN, SIMS, F: makeFmt(R, S), crew: id => crewMap.get(id), isInstr, swaps: Store.swaps(), history: Store.history() };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unlocked, sample, rev, online, unlock, toast, ask, refresh]);
 

@@ -308,5 +308,51 @@
     return ev;
   }
 
-  export const FTL = { DEFAULTS, simSessions, training, evaluate, pairings, diff, swap, continuity, daySig, fmtHM, sectors };
+  /* Join the previous month in front of the current one so that rest, consecutive days and
+     rolling limits are checked across the month change. Returns null if not contiguous. */
+  function combine(prev, cur) {
+    const p0 = t(prev.period.from + 'T00:00:00Z'), c0 = t(cur.period.from + 'T00:00:00Z');
+    if (p0 + prev.period.days * DAY !== c0) return null;
+    const off = prev.period.days;
+    const ids = [...new Set([...prev.crews.map(c => c.id), ...cur.crews.map(c => c.id)])];
+    const crews = ids.map(id => {
+      const a = prev.crews.find(c => c.id === id), b = cur.crews.find(c => c.id === id);
+      const base = b || a;
+      const acts = (a ? JSON.parse(JSON.stringify(a.acts)) : []);
+      if (a && b && b.carryIn) {   // duty started on the last day(s) of the previous month
+        const open = acts.filter(x => !x.end).pop();
+        if (open) { open.end = b.carryIn.end; open.route = open.route.concat(b.carryIn.route.slice(open.route[open.route.length - 1] === b.carryIn.route[0] ? 1 : 0)); open.block += b.carryIn.block || 0; open.spanDays = [...(open.spanDays || [open.day]), off]; }
+      }
+      const shifted = b ? b.acts.map(x => ({ ...x, day: x.day + off, spanDays: (x.spanDays || [x.day]).map(y => y + off) })) : [];
+      return { ...base, codes: [...(a ? a.codes : Array(off).fill('')), ...(b ? b.codes : Array(cur.period.days).fill(''))], acts: acts.concat(shifted) };
+    });
+    return { ...cur, period: { from: prev.period.from, to: cur.period.to, days: off + cur.period.days }, crews };
+  }
+
+  /* Evaluate a month with the previous month as history (if available).
+     Alerts are reported on the current month's days; statistics are for the current month only. */
+  function evaluateWithHistory(cur, prev, settings) {
+    const own = evaluate(cur, settings);
+    const comb = prev ? combine(prev, cur) : null;
+    if (!comb) return { ...own, history: null };
+    const all = evaluate(comb, settings), off = prev.period.days;
+    const WIN = { 'Duty 7 days': 7, 'Duty 28 days': 28, 'Block 28 days': 28 };
+    const ids = new Set(cur.crews.map(c => c.id));
+    const alerts = [];
+    for (const a of all.alerts) {
+      if (!ids.has(a.crewId) || a.rule === 'Friday off') continue;
+      let keep;
+      if (WIN[a.rule]) keep = a.day + WIN[a.rule] > off;
+      else if (a.rule === 'Consecutive duty days') { const n = +((a.msg.match(/^(\d+)/) || [0, 1])[1]); keep = a.day + n - 1 >= off; }
+      else if (a.rule === 'Min rest') keep = a.day >= off - 1;
+      else keep = a.day >= off;
+      if (keep) alerts.push({ ...a, day: Math.max(0, a.day - off), cross: a.day < off });
+    }
+    alerts.push(...own.alerts.filter(a => a.rule === 'Friday off'));
+    const order = { VIOLATION: 0, 'AT LIMIT': 1, WARNING: 2 };
+    alerts.sort((x, y) => order[x.sev] - order[y.sev] || x.day - y.day);
+    return { alerts, stats: own.stats, history: prev.period.from.slice(0, 7) };
+  }
+
+  export const FTL = { DEFAULTS, combine, evaluateWithHistory, simSessions, training, evaluate, pairings, diff, swap, continuity, daySig, fmtHM, sectors };
   export default FTL;

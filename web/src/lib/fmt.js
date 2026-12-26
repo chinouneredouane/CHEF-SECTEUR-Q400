@@ -31,6 +31,7 @@ export function cellInfo(c, d, S) {
     if (a.kind === 'SBY') return { cls: 'sby', a: 'SBY', b: `${hhmm(a.start)}–${hhmm(a.end)}`, acts };
     return { cls: 'sim', a: a.kind, b: `${hhmm(a.start)}–${hhmm(a.end)}`, acts };
   }
+  if (code === '>' && d === 0 && c.carryIn && !c.acts.some(a => (a.spanDays || []).includes(0) && a.day !== 0)) return { cls: 'cont', a: '↳ ' + c.carryIn.route[c.carryIn.route.length - 1], b: hhmm(c.carryIn.end), acts: [] };
   if (code === '>') { const p = c.acts.find(a => (a.spanDays || []).includes(d) && a.day !== d); return { cls: 'cont', a: '↳ ' + (p ? p.route[p.route.length - 1] : ''), b: p && p.end ? hhmm(p.end) : '', acts: [] }; }
   if (code === '/') return { cls: 'off', a: '·', b: '', acts: [] };
   const k = code.split(' ')[0];

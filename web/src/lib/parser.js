@@ -82,7 +82,7 @@
 
   function buildCrew(info, days, at) {
     const acts = [], codes = [];
-    let open = null;
+    let open = null, carryIn = null;
     days.forEach((raw, d) => {
       const blk = raw.filter(t => t[0] === '§').map(t => mins(t.slice(1))).reduce((a, b) => a + b, 0);
       let toks = raw.filter(t => t[0] !== '§' && !/^(Total|Crew|Schedule|Reported:)$/.test(t));
@@ -113,9 +113,14 @@
         acts.push({ kind: toks[0], day: d, start: s, end: e, route: [], dh: false, block: 0, mark, own, spanDays: [d] });
         codes.push(toks[0]); return;
       }
+      // first day of the period: arrival of a duty that started in the previous month
+      if (d === 0 && times.length && toks.some(t => APT.test(t))) {
+        carryIn = { route: toks.filter(t => APT.test(t)), end: at(0, times[times.length - 1]), block: blk };
+        codes.push('>'); return;
+      }
       codes.push(toks.join(' '));
     });
-    return { ...info, codes, acts };
+    return carryIn ? { ...info, codes, acts, carryIn } : { ...info, codes, acts };
   }
 
   /* Browser helper: File -> roster using global pdfjsLib */
