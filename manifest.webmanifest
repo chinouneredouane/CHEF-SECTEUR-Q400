@@ -2,10 +2,9 @@
   "name": "Q400 CS · Chef Secteur",
   "short_name": "Q400 CS",
   "description": "Q400 crew roster, flight-time alerts, training, swaps and sector audit",
-  "start_url": "./index.html",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "any",
   "background_color": "#0c131d",
   "theme_color": "#042C6B",
   "icons": [

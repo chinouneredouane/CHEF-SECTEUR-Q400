@@ -1,30 +1,14 @@
-/* Offline cache for CHEF SECTEUR Q400. Bump VERSION when files change. */
-const VERSION = 'cs-q400-v7';
-const FILES = [
-  './', './index.html', './manifest.webmanifest',
-  './css/app.css', './vendor/fonts.css',
-  './js/app.js', './js/rules.js', './js/parser.js', './js/store.js',
-  './data/roster.enc.js',
-  './vendor/pdf.min.js', './vendor/pdf.worker.min.js', './vendor/jspdf.umd.min.js', './vendor/jspdf.plugin.autotable.min.js',
-  './vendor/fonts/ibm-plex-sans-latin-400-normal.woff2', './vendor/fonts/ibm-plex-sans-latin-600-normal.woff2',
-  './vendor/fonts/ibm-plex-mono-latin-400-normal.woff2', './vendor/fonts/ibm-plex-mono-latin-600-normal.woff2',
-  './vendor/fonts/source-serif-4-latin-400-normal.woff2',
-  './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'
-];
-self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
-});
-self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
-});
-// Network first (so a new version shows when online), cache as fallback when offline.
+/* Offline cache for Q400 CS (generated at build) */
+const VERSION = 'q400cs-cfd826b686';
+const FILES = ["./404/","./404.html","./_next/static/9MBtAIyt_DZlviF2nW3gs/_buildManifest.js","./_next/static/9MBtAIyt_DZlviF2nW3gs/_ssgManifest.js","./_next/static/chunks/111.36308e6a613dd7b5.js","./_next/static/chunks/161.56ed4bc4257fbea7.js","./_next/static/chunks/163.8ec94d044b52dfe0.js","./_next/static/chunks/227.c292e09b7c7bb7bf.js","./_next/static/chunks/240-be938312d6c414ab.js","./_next/static/chunks/598451e1.cc4dff16d3b04dee.js","./_next/static/chunks/652-81594aff3962a609.js","./_next/static/chunks/688-c3061034096c743b.js","./_next/static/chunks/735-f545497b0f4992ae.js","./_next/static/chunks/926.23859da92c1d2771.js","./_next/static/chunks/93-995a7ad7dac19992.js","./_next/static/chunks/a300bc01.56a1f95ddebc8551.js","./_next/static/chunks/app/_not-found/page-da8579231323d82c.js","./_next/static/chunks/app/alerts/page-b4db06c4df6a07a9.js","./_next/static/chunks/app/audit/page-9595fbd2766ca0e0.js","./_next/static/chunks/app/crew/page-2cb1ad68e2b91f3e.js","./_next/static/chunks/app/import/page-2c3825623d1b18ba.js","./_next/static/chunks/app/layout-cdae236c638c01df.js","./_next/static/chunks/app/page-b8ce926659bc002a.js","./_next/static/chunks/app/roster/page-b2f2a09508298f43.js","./_next/static/chunks/app/rotations/page-4f6f616eb90750f9.js","./_next/static/chunks/app/settings/page-d8ff82437d43261f.js","./_next/static/chunks/app/swaps/page-912e6ca614f36c0c.js","./_next/static/chunks/app/training/page-0aefa42eb9d7c8c9.js","./_next/static/chunks/bb351482.954c17c467467a55.js","./_next/static/chunks/c4c91d28-4ecceec0fb65250d.js","./_next/static/chunks/dbc07801.8465a73d51ec5a79.js","./_next/static/chunks/framework-dfd62b733719babc.js","./_next/static/chunks/main-32d429c59aa99788.js","./_next/static/chunks/main-app-9eaa0a3c73fab57a.js","./_next/static/chunks/pages/_app-231aead4cea30951.js","./_next/static/chunks/pages/_error-d3b0c39cbe7c7456.js","./_next/static/chunks/polyfills-42372ed130431b0a.js","./_next/static/chunks/webpack-803ff473993309ae.js","./_next/static/css/b1531fca700367cc.css","./_next/static/media/ibm-plex-mono-latin-400-normal.0176f30d.woff2","./_next/static/media/ibm-plex-mono-latin-600-normal.96718173.woff2","./_next/static/media/ibm-plex-sans-latin-400-normal.13a15bcd.woff2","./_next/static/media/ibm-plex-sans-latin-600-normal.1cdb9a2c.woff2","./_next/static/media/source-serif-4-latin-400-normal.40cb693c.woff2","./alerts/","./audit/","./crew/","./icons/apple-touch-icon.png","./icons/icon-192.png","./icons/icon-512.png","./import/","./","./manifest.webmanifest","./pdf.worker.min.js","./roster/","./roster.enc.json","./rotations/","./settings/","./swaps/","./training/"];
+self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== VERSION).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
-  e.respondWith(
-    fetch(req).then(res => {
-      if (res && res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
-      return res;
-    }).catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || (req.mode === 'navigate' ? caches.match('./index.html') : undefined)))
-  );
+  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  const url = new URL(req.url);
+  // hashed build files never change: cache first. Pages and data: network first, cache when offline.
+  if (url.pathname.includes('/_next/static/')) { e.respondWith(caches.match(req).then(r => r || fetch(req))); return; }
+  e.respondWith(fetch(req).then(res => { if (res.ok) { const c = res.clone(); caches.open(VERSION).then(x => x.put(req, c)); } return res; })
+    .catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match(new URL('./', self.registration.scope).href))));
 });

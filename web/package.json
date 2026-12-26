@@ -1,0 +1,21 @@
+{
+  "name": "q400-cs",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Q400 CS \u2013 Chef Secteur: crew roster, FTL alerts, training, swaps and sector audit (Next.js, static export)",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build && node scripts/postbuild.mjs",
+    "publish": "npm run build && node scripts/publish.mjs",
+    "test": "node tests/parse-test.mjs"
+  },
+  "dependencies": {
+    "jspdf": "2.5.1",
+    "jspdf-autotable": "3.8.2",
+    "next": "14.2.35",
+    "pdfjs-dist": "3.11.174",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "type": "module"
+}
