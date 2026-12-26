@@ -73,7 +73,7 @@ export default function Shell({ children }) {
               {label === 'Swaps' && pend > 0 && <span className="cnt" style={{ background: 'var(--yel-d)', color: 'var(--yel)' }}>{pend}</span>}
             </Link>))}
         </nav>
-        <div className="foot">Times in UTC (Z) · LT = UTC+1</div>
+        <div className="foot">Times in UTC (Z) · LT = UTC+1<br />Version {new Date(process.env.NEXT_PUBLIC_BUILD).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
       </aside>
       <div className="main">
         <header className="top">

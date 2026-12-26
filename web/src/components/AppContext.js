@@ -36,7 +36,12 @@ export function AppProvider({ children }) {
     const on = () => setOnline(navigator.onLine);
     on(); addEventListener('online', on); addEventListener('offline', on);
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      // a new version was published: reload once so the latest app is used
+      const hadController = !!navigator.serviceWorker.controller;
+      let reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
       navigator.serviceWorker.register(`${BASE}/sw.js`).then(reg => {
+        reg.update().catch(() => {});
         if (!navigator.serviceWorker.controller) reg.addEventListener('updatefound', () => { const w = reg.installing; w && w.addEventListener('statechange', () => { if (w.state === 'activated') toast('Ready to use offline'); }); });
       }).catch(() => {});
     }

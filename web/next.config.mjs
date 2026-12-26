@@ -6,7 +6,7 @@ export default {
   trailingSlash: true,
   images: { unoptimized: true },
   reactStrictMode: true,
-  env: { NEXT_PUBLIC_BASE_PATH: basePath },
+  env: { NEXT_PUBLIC_BASE_PATH: basePath, NEXT_PUBLIC_BUILD: new Date().toISOString() },
   // pdf.js optionally requires node-canvas; it is never used in the browser
   webpack: config => { config.resolve.alias.canvas = false; return config; }
 };

@@ -20,7 +20,7 @@ Built with **Next.js 14 (React)** as a static export: no server, works offline o
 | Training | Flights marked I / C / L / E (upper case = instructor, lower case = trainee), simulator sessions grouped as TRI + two trainees, ground training, medical codes, TRI/TRE workload |
 | Audit | French internal memo (note interne) on the Domestic Airlines letterhead (logo, green and red company colours) with automatic analysis, actions requested, annexes; matching PDF |
 | Swaps | Enter pilots by name or staff ID; **find all possible swaps** with every Captain or First Officer, ranked by legality; whole rotations exchanged (night-stops and duties past midnight kept together); refuses station mismatch, pilots on TEMP and personal activities (medical, ground training, simulator); before/after alerts; **message to the Programming Department** in French or English (copy / .txt); pending / approve / reject with logged override |
-| Update | Drop any AIMS PDF: preview with block check against AIMS and, for the same month, what changed (flights, pilots, block hours, alerts); then **everything stored before is erased**, all pages are rebuilt from the new PDF and a **new audit** opens |
+| Update | Drop any AIMS PDF: preview with block check against AIMS and, for the same month, what changed (flights, pilots, block hours, alerts); then **everything stored before is erased**, all pages are rebuilt from the new PDF and a **new audit is generated automatically** (PDF downloaded and kept in the audit history) |
 | Settings | All limits and codes (TEMP = day off, awaiting licence), TRI/TRE list, backup export / import |
 
 ## Project layout

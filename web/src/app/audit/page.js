@@ -1,11 +1,13 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useApp } from '@/components/AppContext';
 import { makeReport } from '@/lib/report';
 import Store from '@/lib/store';
 import { BASE } from '@/lib/fmt';
+import Link from 'next/link';
 
-export default function Audit() {
+function Audit() {
   const app = useApp();
   const { R, S, SIMS, crew, isInstr } = app;
   const rep = useMemo(() => makeReport(app), [app]);
@@ -13,6 +15,24 @@ export default function Audit() {
   const T = useMemo(() => rep.memoText(A), [rep, A]);
   const [M, setM] = useState(() => rep.memoState());
   useEffect(() => { const t = setTimeout(() => Store.saveSettings(Object.assign({}, Store.settings(), { memo: M })), 300); return () => clearTimeout(t); }, [M]);
+  const params = useSearchParams(), router = useRouter();
+  const done = useRef(false);
+  const [archive, setArchive] = useState([]);
+  useEffect(() => { setArchive(Store.audits()); }, []);
+  const save = async (download = true, auto = false) => {
+    const f = await rep.auditPdf(A, M, T, { download });
+    Store.addAudit({ month: R.period.from.slice(0, 7), period: rep.periodeFr(), source: R.source, ref: M.ref, from: M.from, auto, violations: A.viol.length, name: f.name, pdf: f.dataUri });
+    setArchive(Store.audits());
+  };
+  // a new roster was just uploaded: generate its audit automatically (once)
+  useEffect(() => {
+    if (params.get('auto') !== '1' || done.current) return;
+    done.current = true;
+    save(true, true).then(() => { app.toast(`Nouvel audit généré : ${rep.periodeFr()}`); router.replace('/audit/'); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
+  const openPdf = a => { const w = window.open(); if (w) { w.document.write(`<iframe src="${a.pdf}" style="border:0;width:100%;height:100%" title="${a.name}"></iframe>`); } else { const l = document.createElement('a'); l.href = a.pdf; l.download = a.name; l.click(); } };
+  const dl = a => { const l = document.createElement('a'); l.href = a.pdf; l.download = a.name; l.click(); };
   const { who, dCourt, hFr, heureFr, periodeFr, REGLE, EQUIP, anomFr, detailFr, calcFr, reglesFr } = rep;
   const st = A.st;
   const today = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -20,11 +40,19 @@ export default function Audit() {
   const defaultFrom = /^chef secteur q400$/i.test(M.from.trim());
   const dec = v => v.toFixed(1).replace('.', ',');
   return (<>
+    <div className="memo-tools" style={{ marginBottom: 10 }}>
+      <div className="card" style={{ gridColumn: '1/-1', padding: '10px 14px', display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+        <span>Audit of the loaded roster: <b>{periodeFr()}</b></span>
+        <span className="dim mono" style={{ fontSize: 12 }}>{R.source}{R.importedAt ? ' · loaded ' + new Date(R.importedAt).toLocaleString('fr-FR') : ''}</span>
+        <span style={{ flex: 1 }} />
+        <Link className="btn sm" href="/import/">Load another roster</Link>
+      </div>
+    </div>
     <div className="memo-tools">
       <label className="f">Destinataire<input className="inp" id="mto" value={M.to} onChange={upd('to')} /></label>
       <label className="f">Expéditeur (votre nom)<input className="inp" id="mfrom" value={M.from} onChange={upd('from')} /></label>
       <label className="f">Référence<input className="inp mono" id="mref" value={M.ref} onChange={upd('ref')} /></label>
-      <div className="row" style={{ alignSelf: 'end', gap: 8 }}><button className="btn pri" id="apdf" onClick={() => rep.auditPdf(A, M, T)}>Exporter en PDF</button></div>
+      <div className="row" style={{ alignSelf: 'end', gap: 8 }}><button className="btn pri" id="apdf" onClick={() => save(true)}>Exporter en PDF</button></div>
       <label className="f" style={{ gridColumn: '1/-1' }}>Observations (ajoutées à la note, facultatif)<textarea className="inp" id="mrem" rows={3} value={M.remarks} onChange={upd('remarks')} placeholder="Ex. : Le CDB NASRI et l'OPL MANSEUR achèvent leur qualification Q400 en fin de mois." /></label>
     </div>
     <article className="memo" lang="fr">
@@ -73,5 +101,14 @@ export default function Audit() {
         <p className="fine">{reglesFr()} Programme source : {R.source}.</p>
       </div>
     </article>
+    <div className="card" style={{ maxWidth: 860, margin: '18px auto 0' }}>
+      <h3>Historique des audits<span className="sp" /><span className="dim" style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 400 }}>un audit est généré à chaque chargement de programme</span></h3>
+      {archive.length ? <div className="scroll"><table className="t"><thead><tr><th>Généré le</th><th>Période</th><th>Programme</th><th>Réf.</th><th>Points</th><th /></tr></thead><tbody>
+        {archive.map(a => <tr key={a.id}><td className="mono" style={{ fontSize: 12 }}>{new Date(a.at).toLocaleString('fr-FR')}{a.auto && <div className="dim" style={{ fontSize: 11 }}>automatique</div>}</td><td>{a.period}</td><td className="dim" style={{ fontSize: 12 }}>{a.source}</td><td className="mono">{a.ref}</td><td className="mono">{a.violations}</td>
+          <td><div className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>{a.pdf ? <><button className="btn sm" onClick={() => openPdf(a)}>Ouvrir</button><button className="btn sm" onClick={() => dl(a)}>Télécharger</button></> : <span className="dim" style={{ fontSize: 11 }}>PDF non conservé</span>}
+            <button className="btn sm bad" onClick={() => { Store.deleteAudit(a.id); setArchive(Store.audits()); }}>×</button></div></td></tr>)}
+      </tbody></table></div> : <div className="empty">Aucun audit généré pour le moment.</div>}
+    </div>
   </>);
 }
+export default function Page() { return <Suspense><Audit /></Suspense>; }

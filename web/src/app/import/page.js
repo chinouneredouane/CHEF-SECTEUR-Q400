@@ -35,10 +35,10 @@ export default function Import() {
   /* Fresh start: replace everything with the new PDF, then open the new audit */
   const apply = async () => {
     const { nr, name, report, same, cur } = state;
-    if (cur && !(await ask(`Load ${name}?\n\nEverything stored before is erased: the old roster${Store.monthKeys().length > 1 ? 's' : ''}, swap requests and update log. The alerts, block hours, training, rosters and a new audit are made from this PDF.`, 'Erase and load'))) return;
+    if (cur && !(await ask(`Load ${name}?\n\nEverything stored before is erased: the old roster${Store.monthKeys().length > 1 ? 's' : ''}, swap requests and update log. The alerts, block hours, training and rosters are rebuilt, and a new audit is generated automatically (PDF downloaded and kept in the audit history).`, 'Erase and load'))) return;
     Store.replaceAll(nr, { source: name, reports: [report], summary: same ? `${report.total} change(s) vs previous version · ${nr.crews.length} pilots` : `${monthLabel(nr.period.from.slice(0, 7))} · ${nr.crews.length} pilots` });
     setState(null); refresh(); toast(same ? `Roster replaced: ${report.total} change(s) from the previous version` : `New roster loaded: ${nr.crews.length} pilots`);
-    router.push('/audit/');
+    router.push('/audit/?auto=1');
   };
 
   const pending = null;

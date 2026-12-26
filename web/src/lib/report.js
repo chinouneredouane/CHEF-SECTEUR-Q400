@@ -248,7 +248,7 @@ export function makeReport(ctx) {
 
   const reglesFr = () => `Règles appliquées : présentation ${S.reportMin} min avant le départ et fin de service ${S.postMin} min après l'arrivée ; repos minimum de ${S.restBaseH} h à ${S.base} et de ${S.restAwayH} h hors base ; ${S.maxConsecDutyDays} jours de service consécutifs au maximum ; au moins ${S.minFridaysOff} vendredi de repos ; temps de service limité à ${S.duty7MaxH} h sur 7 jours et ${S.duty28MaxH} h sur 28 jours ; heures bloc limitées à ${S.block28MaxH} h sur 28 jours ; les jours TEMP sont comptés comme jours de repos.`;
 
-  async function auditPdf(A, M, T) {
+  async function auditPdf(A, M, T, opts = {}) {
     const jsPDF = await loadPdf();
     // Domestic Airlines colours: green for headings, red for accents
     const NAVY = BRAND.green, GREEN = BRAND.red, INK = [28, 30, 36], GREY = [110, 116, 128];
@@ -319,7 +319,9 @@ export function makeReport(ctx) {
     doc.text(doc.splitTextToSize(pdfTxt(reglesFr()), TW), L, y);
     const n = doc.getNumberOfPages();
     for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setDrawColor(...GREEN); doc.setLineWidth(0.3); doc.line(L, H - 12, RM, H - 12); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...GREY); doc.text(pdfTxt(`${COMPANY}  -  Secteur Q400  -  ${M.ref}`), L, H - 7.5); doc.text(`${i} / ${n}`, RM, H - 7.5, { align: 'right' }); }
-    try { doc.save(`Note_Programme_Q400_${R.period.from.slice(0, 7)}.pdf`); toast('PDF téléchargé'); } catch (e) { toast('Téléchargement bloqué ici. Ouvrez l\'application sur GitHub.'); }
+    const name = `Note_Programme_Q400_${R.period.from.slice(0, 7)}_${(M.ref || '').replace(/[^A-Za-z0-9]+/g, '-')}.pdf`;
+    if (opts.download !== false) { try { doc.save(name); toast('PDF téléchargé'); } catch (e) { toast('Téléchargement bloqué ici. Ouvrez l\'application sur GitHub.'); } }
+    return { name, dataUri: doc.output('datauristring') };
   }
 
 

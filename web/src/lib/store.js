@@ -3,7 +3,7 @@
 import FTL from './rules';
 import { monthKey, prevKey } from './months';
 
-const K = { months: 'q400.months', active: 'q400.active', roster: 'q400.roster', settings: 'q400.settings', history: 'q400.history', swaps: 'q400.swaps' };
+const K = { audits: 'q400.audits', months: 'q400.months', active: 'q400.active', roster: 'q400.roster', settings: 'q400.settings', history: 'q400.history', swaps: 'q400.swaps' };
 const mem = {};
 const get = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return k in mem ? mem[k] : d; } };
 const set = (k, v) => { mem[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* quota / private mode */ } };
@@ -64,6 +64,18 @@ export const Store = {
     const st = get(K.settings, {});
     if (st.memo) { delete st.memo.ref; st.memo.remarks = ''; set(K.settings, st); }
   },
+  /* Archive of generated audits (PDF kept for the last 10; survives new uploads) */
+  audits: () => get(K.audits, []),
+  addAudit(a) {
+    const list = [Object.assign({ id: uid(), at: new Date().toISOString() }, a), ...Store.audits()];
+    list.forEach((x, i) => { if (i >= 10) delete x.pdf; });
+    for (let n = list.length; n > 0; n--) {   // drop the oldest PDFs if the browser storage is full
+      try { localStorage.setItem(K.audits, JSON.stringify(list.slice(0, 40))); mem[K.audits] = list.slice(0, 40); return; }
+      catch (e) { const last = [...list].reverse().find(x => x.pdf); if (!last) break; delete last.pdf; }
+    }
+    mem[K.audits] = list.slice(0, 40);
+  },
+  deleteAudit(id) { set(K.audits, Store.audits().filter(x => x.id !== id)); },
   deleteMonth(key) { const m = months(); delete m[key]; set(K.months, m); if (get(K.active, null) === key) set(K.active, Object.keys(m).sort().pop() || null); },
   exportAll: () => ({ months: months(), active: get(K.active, null), settings: get(K.settings, {}), history: Store.history(), swaps: Store.swaps(), exported: new Date().toISOString() }),
   importAll(o) {
