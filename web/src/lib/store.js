@@ -54,6 +54,16 @@ export const Store = {
   acknowledge(id) { const h = Store.history(); const e = h.find(x => x.id === id); if (e) { e.ack = new Date().toISOString(); set(K.history, h); } },
   swaps: () => get(K.swaps, []),
   saveSwaps: s => set(K.swaps, s),
+  /* New PDF = fresh start: the old roster, months, swap requests and log are erased.
+     Settings (limits, codes, TRI/TRE list, memo sender) are kept; the memo reference and remarks restart. */
+  replaceAll(r, entry) {
+    const key = monthKey(r.period.from);
+    set(K.months, { [key]: r }); set(K.active, key); set(K.swaps, []);
+    set(K.history, [Object.assign({ id: uid(), at: new Date().toISOString(), type: 'import', ack: new Date().toISOString() }, entry)]);
+    try { localStorage.removeItem(K.roster); } catch (e) {}
+    const st = get(K.settings, {});
+    if (st.memo) { delete st.memo.ref; st.memo.remarks = ''; set(K.settings, st); }
+  },
   deleteMonth(key) { const m = months(); delete m[key]; set(K.months, m); if (get(K.active, null) === key) set(K.active, Object.keys(m).sort().pop() || null); },
   exportAll: () => ({ months: months(), active: get(K.active, null), settings: get(K.settings, {}), history: Store.history(), swaps: Store.swaps(), exported: new Date().toISOString() }),
   importAll(o) {
