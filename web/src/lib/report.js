@@ -16,22 +16,25 @@ export function makeReport(ctx) {
   const pdfTxt = v => String(v == null ? '' : v).replace(/→/g, '->').replace(/↳/g, '>').replace(/⇄/g, '<->').replace(/[–—]/g, '-').replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/′/g, "'").replace(/[^\x00-\xFF]/g, '');
   function newPdf(jsPDF, title, sub, orient = 'p') {
     const doc = new jsPDF({ orientation: orient, unit: 'mm', format: 'a4' });
+    header(doc, title, sub);
+    return doc;
+  }
+  function header(doc, title, sub) {
     const W = doc.internal.pageSize.getWidth();
-    doc.setFillColor(18, 28, 41); doc.rect(0, 0, W, 24, 'F');
-    doc.setFillColor(244, 183, 62); doc.roundedRect(10, 6, 12, 12, 2, 2, 'F');
-    doc.setTextColor(26, 18, 5); doc.setFont('helvetica', 'bold'); doc.setFontSize(5.6); doc.text('Q400', 16, 11.6, { align: 'center' }); doc.setFontSize(7.5); doc.text('CS', 16, 16.2, { align: 'center' });
-    doc.setTextColor(255, 255, 255); doc.setFontSize(14); doc.text(pdfTxt(title), 26, 12);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(190, 205, 222); doc.text(pdfTxt(sub), 26, 18);
+    doc.setFillColor(4, 44, 107); doc.rect(0, 0, W, 24, 'F'); doc.setFillColor(139, 180, 12); doc.rect(0, 24, W, 1.2, 'F');
+    doc.setDrawColor(139, 180, 12); doc.setLineWidth(0.4); doc.roundedRect(10, 5.5, 13, 13, 2, 2, 'S');
+    doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(6); doc.text('Q400', 16.5, 11.2, { align: 'center' }); doc.setTextColor(139, 180, 12); doc.setFontSize(8); doc.text('CS', 16.5, 16.2, { align: 'center' });
+    doc.setTextColor(255, 255, 255); doc.setFontSize(14); doc.text(pdfTxt(title), 27, 12);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(190, 205, 222); doc.text(pdfTxt(sub), 27, 18);
     doc.text('CHEF SECTEUR Q400', W - 10, 12, { align: 'right' });
     doc.text('Generated ' + new Date().toLocaleString('en-GB'), W - 10, 18, { align: 'right' });
     doc.setTextColor(20, 20, 20);
-    return doc;
   }
   function pdfFooter(doc) {
     const n = doc.getNumberOfPages(), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
     for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(120); doc.text(pdfTxt(`Source: ${R.source} · times UTC (LT = UTC+${S.tzOffsetH}) · report ${S.reportMin} min / release ${S.postMin} min`), 10, H - 6); doc.text(`Page ${i} / ${n}`, W - 10, H - 6, { align: 'right' }); }
   }
-  const TBL = { theme: 'grid', styles: { font: 'helvetica', fontSize: 8, cellPadding: 1.6, lineColor: [210, 216, 225], lineWidth: 0.1 }, headStyles: { fillColor: [33, 50, 73], textColor: 255, fontStyle: 'bold' }, alternateRowStyles: { fillColor: [246, 248, 251] }, margin: { left: 10, right: 10 } };
+  const TBL = { theme: 'grid', styles: { font: 'helvetica', fontSize: 8, cellPadding: 1.6, lineColor: [210, 216, 225], lineWidth: 0.1 }, headStyles: { fillColor: [4, 44, 107], textColor: 255, fontStyle: 'bold' }, alternateRowStyles: { fillColor: [246, 248, 251] }, margin: { left: 10, right: 10 } };
   const sevColor = { VIOLATION: [200, 40, 40], 'AT LIMIT': [170, 120, 0], WARNING: [40, 90, 170] };
   function section(doc, y, title) {
     if (y > doc.internal.pageSize.getHeight() - 30) { doc.addPage(); y = 16; }
@@ -76,21 +79,29 @@ export function makeReport(ctx) {
     }
     return rows;
   }
-  async function pilotPdf(id) {
-    const jsPDF = await loadPdf();
+  /* Individual roster of one pilot, drawn on the current page of doc */
+  function drawPilot(doc, id) {
     const c = crew(id), st = EV.stats[id];
-    const doc = newPdf(jsPDF, `${c.name} - ${RANK[c.rank] || c.rank}${isInstr(id) ? ' ' + S.instructorRole : ''}`, `ID ${c.id} · ${c.type} · Schedule ${fmtDate(0)} to ${fmtDate(R.period.days - 1)}/${R.period.to.slice(0, 4)}`, 'l');
-    if (!doc) return;
-    let y = kpiRow(doc, 30, [[HM(st.blockMin), 'Block hours'], [HM(st.dutyMin), 'Duty hours'], [String(st.flightDuties), 'Flight duties'], [String(st.sectors), 'Sectors'], [String(st.dutyDays), 'Duty days'], [String(st.daysOff), 'Days off'], [st.fridaysOff.length ? st.fridaysOff.map(x => String(x).padStart(2, '0')).join(', ') : 'none', 'Fridays off'], [String(EV.alerts.filter(a => a.crewId === id).length), 'Alerts']]);
+    header(doc, `${c.name} - ${RANK[c.rank] || c.rank}${isInstr(id) ? ' ' + S.instructorRole : ''}`, `ID ${c.id} · ${c.type} · Roster ${fmtDate(0)} to ${fmtDate(R.period.days - 1)}/${R.period.to.slice(0, 4)}`);
+    const y = kpiRow(doc, 30, [[HM(st.blockMin), 'Block hours'], [HM(st.dutyMin), 'Duty hours'], [String(st.flightDuties), 'Flight duties'], [String(st.sectors), 'Sectors'], [String(st.dutyDays), 'Duty days'], [String(st.daysOff), 'Days off'], [st.fridaysOff.length ? st.fridaysOff.map(x => String(x).padStart(2, '0')).join(', ') : 'none', 'Fridays off'], [String(EV.alerts.filter(a => a.crewId === id).length), 'Alerts']]);
     const rows = scheduleRows(c);
     const fill = { flt: [225, 240, 250], dh: [235, 244, 250], sby: [237, 232, 252], sim: [222, 246, 238], gnd: [252, 236, 222], cont: [240, 246, 250] };
     doc.autoTable(Object.assign({}, TBL, { startY: y,
       head: [['Date', 'Activity', 'Route', 'Report Z / LT', 'STD Z', 'STA Z', 'Release Z / LT', 'Block', 'FDP', 'Alerts']],
-      body: rows.map(r => [r.date, r.act, r.route, r.rep, r.std, r.sta, r.rel, r.blk, r.fdp, r.note].map(pdfTxt)),
+      body: rows.map(r => [r.date, r.act, r.route, r.rep, r.std, r.sta, r.rel, r.blk, r.fdp, r.note].map(pdfTxt))
+        .concat([[{ content: pdfTxt(`Total block ${HM(st.blockMin)} · duty ${HM(st.dutyMin)} · ${st.flightDuties} flight duties · ${st.sectors} sectors`), colSpan: 10, styles: { fontStyle: 'bold', fillColor: [233, 238, 246] } }]]),
       columnStyles: { 0: { cellWidth: 20 }, 1: { cellWidth: 32, fontStyle: 'bold' }, 2: { cellWidth: 40 }, 9: { cellWidth: 62, fontSize: 7 } },
-      didParseCell: h => { if (h.section !== 'body') return; const r = rows[h.row.index]; if (fill[r.cls] && h.column.index <= 1) h.cell.styles.fillColor = fill[r.cls]; if (r.fri && h.column.index === 0) h.cell.styles.textColor = [180, 110, 0]; if (h.column.index === 9 && r.sev) h.cell.styles.textColor = sevColor[r.sev]; }
+      didParseCell: h => { if (h.section !== 'body') return; const r = rows[h.row.index]; if (!r) return; if (fill[r.cls] && h.column.index <= 1) h.cell.styles.fillColor = fill[r.cls]; if (r.fri && h.column.index === 0) h.cell.styles.textColor = [180, 110, 0]; if (h.column.index === 9 && r.sev) h.cell.styles.textColor = sevColor[r.sev]; }
     }));
-    savePdf(doc, `Schedule_${c.name.replace(/[^A-Za-z0-9]+/g, '_')}_${R.period.from.slice(0, 7)}.pdf`);
+  }
+  async function pilotPdf(id) { return pilotsPdf([id]); }
+  /* One PDF, one pilot after the other (each pilot starts on a new page) */
+  async function pilotsPdf(ids, name) {
+    const jsPDF = await loadPdf();
+    const doc = new jsPDF({ orientation: 'l', unit: 'mm', format: 'a4' });
+    ids.forEach((id, i) => { if (i) doc.addPage(); drawPilot(doc, id); });
+    const one = ids.length === 1 && crew(ids[0]);
+    savePdf(doc, name || (one ? `Roster_${one.name.replace(/[^A-Za-z0-9]+/g, '_')}_${R.period.from.slice(0, 7)}.pdf` : `Rosters_Q400_${ids.length}_pilots_${R.period.from.slice(0, 7)}.pdf`));
   }
 
   function auditData() {
@@ -297,5 +308,5 @@ export function makeReport(ctx) {
   }
 
 
-  return { auditData, memoText, memoState, auditPdf, pilotPdf, who, dFr, dCourt, hFr, heureFr, periodeFr, REGLE, EQUIP, anomFr, detailFr, calcFr, reglesFr };
+  return { auditData, memoText, memoState, auditPdf, pilotPdf, pilotsPdf, scheduleRows, who, dFr, dCourt, hFr, heureFr, periodeFr, REGLE, EQUIP, anomFr, detailFr, calcFr, reglesFr };
 }

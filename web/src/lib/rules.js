@@ -184,7 +184,23 @@
 
   /* Swap (permutation) of days d1..d2 between crew A and B. Expands the range so a
      duty crossing midnight is never cut. Returns { roster, from, to } or throws. */
-  function swap(roster, idA, idB, d1, d2) {
+  /* Where each pilot is: a flight must depart from the station where the previous flight ended.
+     Returns the list of breaks (day, expected station, departure station). */
+  function continuity(c, base) {
+    const out = []; let loc = base;
+    for (const a of [...c.acts].sort((x, y) => t(x.start) - t(y.start))) {
+      if (a.kind !== 'FLT' || !a.route.length) continue;
+      if (a.route[0] !== loc) out.push({ day: a.day, flt: a.flt, at: loc, dep: a.route[0] });
+      loc = a.route[a.route.length - 1];
+    }
+    return out;
+  }
+
+  /* Swap (permutation) of days d1..d2 between crew A and B. The range is extended so that a duty
+     crossing midnight is never cut and, by default, so that whole rotations (night-stops away from
+     base) are exchanged. Returns { roster, from, to, breaks } or throws. */
+  function swap(roster, idA, idB, d1, d2, opts) {
+    const o = Object.assign({ base: 'ALG', wholeRotation: true }, opts || {});
     const R = JSON.parse(JSON.stringify(roster));
     const A = R.crews.find(c => c.id === idA), B = R.crews.find(c => c.id === idB);
     if (!A || !B) throw new Error('Crew not found');
@@ -192,20 +208,31 @@
     if (A.rank !== B.rank) throw new Error(`Rank mismatch: a ${A.rank === 'CP' ? 'Captain' : 'First Officer'} cannot swap with a ${B.rank === 'CP' ? 'Captain' : 'First Officer'}`);
     if (A.type !== B.type) throw new Error(`Type mismatch: ${A.type} vs ${B.type}`);
     let lo = Math.min(d1, d2), hi = Math.max(d1, d2), changed = true;
+    const flightsIn = c => c.acts.filter(a => a.kind === 'FLT' && a.day >= lo && a.day <= hi).sort((x, y) => t(x.start) - t(y.start));
     while (changed) {
       changed = false;
-      for (const c of [A, B]) for (const a of c.acts) {
-        const sd = a.spanDays || [a.day];
-        const s = Math.min(...sd), e = Math.max(...sd);
-        if (e >= lo && s <= hi && (s < lo || e > hi)) { lo = Math.min(lo, s); hi = Math.max(hi, e); changed = true; }
+      for (const c of [A, B]) {
+        for (const a of c.acts) {
+          const sd = a.spanDays || [a.day];
+          const s0 = Math.min(...sd), e0 = Math.max(...sd);
+          if (e0 >= lo && s0 <= hi && (s0 < lo || e0 > hi)) { lo = Math.min(lo, s0); hi = Math.max(hi, e0); changed = true; }
+        }
+        if (o.wholeRotation) {
+          const f = flightsIn(c);
+          if (f.length && f[0].route[0] !== o.base && lo > 0) { lo--; changed = true; }
+          if (f.length && f[f.length - 1].route[f[f.length - 1].route.length - 1] !== o.base && hi < roster.period.days - 1) { hi++; changed = true; }
+        }
       }
     }
+    const before = { A: continuity(A, o.base).length, B: continuity(B, o.base).length };
     const inR = a => a.day >= lo && a.day <= hi;
     const aIn = A.acts.filter(inR), bIn = B.acts.filter(inR);
     A.acts = A.acts.filter(a => !inR(a)).concat(bIn).sort((x, y) => t(x.start) - t(y.start));
     B.acts = B.acts.filter(a => !inR(a)).concat(aIn).sort((x, y) => t(x.start) - t(y.start));
     for (let d = lo; d <= hi; d++) { const tmp = A.codes[d]; A.codes[d] = B.codes[d]; B.codes[d] = tmp; }
-    return { roster: R, from: lo, to: hi };
+    const breaks = [];
+    for (const [c, n0] of [[A, before.A], [B, before.B]]) { const br = continuity(c, o.base); if (br.length > n0) br.filter(x => x.day >= lo - 1 && x.day <= hi + 1).forEach(x => breaks.push({ ...x, id: c.id, name: c.name })); }
+    return { roster: R, from: lo, to: hi, breaks };
   }
 
   /* Simulator sessions: pilots in the simulator at the same time on the same day form one session.
@@ -281,5 +308,5 @@
     return ev;
   }
 
-  export const FTL = { DEFAULTS, simSessions, training, evaluate, pairings, diff, swap, daySig, fmtHM, sectors };
+  export const FTL = { DEFAULTS, simSessions, training, evaluate, pairings, diff, swap, continuity, daySig, fmtHM, sectors };
   export default FTL;

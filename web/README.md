@@ -12,12 +12,14 @@ Built with **Next.js 14 (React)** as a static export: no server, works offline o
 |---|---|
 | Dashboard | Pilots, block hours, flight duties, violations, training, swaps; daily crew coverage; block hours per pilot |
 | Roster | Month grid of all pilots; filter Captains / First Officers / TRI-TRE; highlight a flight; tap a day for report, STD, STA, release, FDP and crew on the rotation |
+| Pilot rosters | Individual roster of each pilot (report, STD, STA, release, block, FDP, totals); one PDF per pilot or all selected pilots in one PDF, one pilot per page |
+| Block hours | Sector block hours with each flight counted once; Captain / First Officer cross-check by day, time and route (handles F/O change en route, supervision, missing pilot); hours flown by each pilot with Captain and First Officer subtotals and total; CSV |
 | Pilot page | Search by name or staff ID in the top bar; full month schedule, alerts, training, most frequent crew partners; **schedule PDF** |
 | Rotations | Each flight with Captain, First Officer and positioning crew; flags wrong crew composition |
 | Alerts | Rest 12 h at ALG / 10 h away, consecutive duty days, Friday off, FDP, rolling duty and block hours; CSV export |
 | Training | Flights marked I / C / L / E (upper case = instructor, lower case = trainee), simulator sessions grouped as TRI + two trainees, ground training, medical codes, TRI/TRE workload |
 | Audit | French internal memo (note interne) with automatic analysis, actions requested, annexes; **PDF in company colours** |
-| Swaps | Pilot permutation requests: before/after check of both pilots, pending / approve / reject, override is logged |
+| Swaps | Enter pilots by name or staff ID; **find all possible swaps** with every Captain or First Officer, ranked by legality; whole rotations exchanged (night-stops and duties past midnight kept together); refuses station mismatch, pilots on TEMP and personal activities (medical, ground training, simulator); before/after alerts; **message to the Programming Department** in French or English (copy / .txt); pending / approve / reject with logged override |
 | Update | Drop a new AIMS PDF: preview, block check against AIMS, then **the new roster replaces all old data** |
 | Settings | All limits and codes (TEMP = day off, awaiting licence), TRI/TRE list, backup export / import |
 
