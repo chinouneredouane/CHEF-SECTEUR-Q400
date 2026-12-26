@@ -2,3 +2,5 @@ web/node_modules/
 web/.next/
 web/out/
 *.pdf
+web/node_modules
+node_modules
