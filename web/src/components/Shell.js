@@ -12,7 +12,7 @@ const NAV = [
 const TITLE = { '/': 'Dashboard', '/roster/': 'Roster', '/rosters/': 'Individual pilot rosters', '/hours/': 'Block hours: sector and pilots', '/rotations/': 'Rotations & crew pairing', '/alerts/': 'Alerts', '/training/': 'Training', '/audit/': 'Audit du secteur', '/swaps/': 'Crew swaps (permutations)', '/import/': 'Daily roster update', '/settings/': 'Settings & rules', '/crew/': 'Pilot' };
 
 function Brand() {
-  return <div className="brand"><div className="mark"><span>Q400</span><span>CS</span></div><div><b>Q400 CS</b><small>Chef Secteur · DHC-8-400 · ALG</small></div></div>;
+  return <div className="brand"><div className="mark"><span>Q400</span><span>CS</span></div><div><b>Q400 CS</b><small>Domestic Airlines · Chef Secteur · ALG</small></div></div>;
 }
 
 function Lock() {

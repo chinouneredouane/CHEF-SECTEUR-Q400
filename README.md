@@ -1,4 +1,4 @@
-# Q400 CS · Chef Secteur
+# Q400 CS · Chef Secteur — Domestic Airlines (الخطوط الجوية الداخلية)
 
 Web app for planning and checking the Q400 (DHC-8-400) pilot roster. It reads the AIMS PDF export in the browser, checks flight and duty limits, tracks training and simulator sessions, manages crew swaps and writes the monthly sector memo (note interne, in French) for the Chief Pilot.
 
@@ -18,7 +18,7 @@ Built with **Next.js 14 (React)** as a static export: no server, works offline o
 | Rotations | Each flight with Captain, First Officer and positioning crew; flags wrong crew composition |
 | Alerts | Rest 12 h at ALG / 10 h away, consecutive duty days, Friday off, FDP, rolling duty and block hours; CSV export |
 | Training | Flights marked I / C / L / E (upper case = instructor, lower case = trainee), simulator sessions grouped as TRI + two trainees, ground training, medical codes, TRI/TRE workload |
-| Audit | French internal memo (note interne) with automatic analysis, actions requested, annexes; **PDF in company colours** |
+| Audit | French internal memo (note interne) on the Domestic Airlines letterhead (logo, green and red company colours) with automatic analysis, actions requested, annexes; matching PDF |
 | Swaps | Enter pilots by name or staff ID; **find all possible swaps** with every Captain or First Officer, ranked by legality; whole rotations exchanged (night-stops and duties past midnight kept together); refuses station mismatch, pilots on TEMP and personal activities (medical, ground training, simulator); before/after alerts; **message to the Programming Department** in French or English (copy / .txt); pending / approve / reject with logged override |
 | Update | Drop a new AIMS PDF: preview, block check against AIMS, then **the new roster replaces all old data** |
 | Settings | All limits and codes (TEMP = day off, awaiting licence), TRI/TRE list, backup export / import |

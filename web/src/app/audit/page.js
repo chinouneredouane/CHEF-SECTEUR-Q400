@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '@/components/AppContext';
 import { makeReport } from '@/lib/report';
 import Store from '@/lib/store';
+import { BASE } from '@/lib/fmt';
 
 export default function Audit() {
   const app = useApp();
@@ -27,7 +28,11 @@ export default function Audit() {
       <label className="f" style={{ gridColumn: '1/-1' }}>Observations (ajoutées à la note, facultatif)<textarea className="inp" id="mrem" rows={3} value={M.remarks} onChange={upd('remarks')} placeholder="Ex. : Le CDB NASRI et l'OPL MANSEUR achèvent leur qualification Q400 en fin de mois." /></label>
     </div>
     <article className="memo" lang="fr">
-      <header className="lh"><div><div className="co">TASSILI AIRLINES</div><div className="dept">Opérations aériennes · Secteur Q400</div></div><div className="lh-r">NOTE INTERNE</div></header>
+      <header className="lh">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={`${BASE}/brand/domestic-airlines.png`} alt="Domestic Airlines - الخطوط الجوية الداخلية" className="logo" />
+        <div className="lh-r"><div>NOTE INTERNE</div><div className="dept">Opérations aériennes · Secteur Q400</div></div>
+      </header>
       <div className="stripe" />
       <div className="mb">
         <table className="mh"><tbody>

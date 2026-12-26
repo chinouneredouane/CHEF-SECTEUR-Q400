@@ -2,6 +2,19 @@
    jsPDF is loaded only when a PDF is exported (keeps pages fast). */
 import { HM, RANK, WD, hhmm, cellInfo } from './fmt';
 
+/* Company logo for PDF letterheads (cached after first load, available offline) */
+let LOGO = null;
+async function loadLogo() {
+  if (LOGO) return LOGO;
+  try {
+    const blob = await fetch(`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/brand/domestic-airlines.png`).then(r => r.blob());
+    LOGO = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(blob); });
+  } catch (e) { LOGO = null; }
+  return LOGO;
+}
+export const COMPANY = 'Domestic Airlines';
+export const BRAND = { green: [62, 139, 47], red: [168, 72, 60] };
+
 async function loadPdf() {
   const { jsPDF } = await import('jspdf');
   const at = await import('jspdf-autotable');
@@ -21,20 +34,20 @@ export function makeReport(ctx) {
   }
   function header(doc, title, sub) {
     const W = doc.internal.pageSize.getWidth();
-    doc.setFillColor(4, 44, 107); doc.rect(0, 0, W, 24, 'F'); doc.setFillColor(139, 180, 12); doc.rect(0, 24, W, 1.2, 'F');
-    doc.setDrawColor(139, 180, 12); doc.setLineWidth(0.4); doc.roundedRect(10, 5.5, 13, 13, 2, 2, 'S');
-    doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(6); doc.text('Q400', 16.5, 11.2, { align: 'center' }); doc.setTextColor(139, 180, 12); doc.setFontSize(8); doc.text('CS', 16.5, 16.2, { align: 'center' });
+    doc.setFillColor(...BRAND.green); doc.rect(0, 0, W, 24, 'F'); doc.setFillColor(...BRAND.red); doc.rect(0, 24, W, 1.2, 'F');
+    doc.setDrawColor(255, 255, 255); doc.setLineWidth(0.4); doc.roundedRect(10, 5.5, 13, 13, 2, 2, 'S');
+    doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(6); doc.text('Q400', 16.5, 11.2, { align: 'center' }); doc.setFontSize(8); doc.text('CS', 16.5, 16.2, { align: 'center' });
     doc.setTextColor(255, 255, 255); doc.setFontSize(14); doc.text(pdfTxt(title), 27, 12);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(190, 205, 222); doc.text(pdfTxt(sub), 27, 18);
-    doc.text('CHEF SECTEUR Q400', W - 10, 12, { align: 'right' });
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(225, 240, 220); doc.text(pdfTxt(sub), 27, 18);
+    doc.setFont('helvetica', 'bold'); doc.text('DOMESTIC AIRLINES  -  CHEF SECTEUR Q400', W - 10, 12, { align: 'right' }); doc.setFont('helvetica', 'normal');
     doc.text('Generated ' + new Date().toLocaleString('en-GB'), W - 10, 18, { align: 'right' });
     doc.setTextColor(20, 20, 20);
   }
   function pdfFooter(doc) {
     const n = doc.getNumberOfPages(), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
-    for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(120); doc.text(pdfTxt(`Source: ${R.source} · times UTC (LT = UTC+${S.tzOffsetH}) · report ${S.reportMin} min / release ${S.postMin} min`), 10, H - 6); doc.text(`Page ${i} / ${n}`, W - 10, H - 6, { align: 'right' }); }
+    for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(120); doc.text(pdfTxt(`${COMPANY} · Source: ${R.source} · times UTC (LT = UTC+${S.tzOffsetH}) · report ${S.reportMin} min / release ${S.postMin} min`), 10, H - 6); doc.text(`Page ${i} / ${n}`, W - 10, H - 6, { align: 'right' }); }
   }
-  const TBL = { theme: 'grid', styles: { font: 'helvetica', fontSize: 8, cellPadding: 1.6, lineColor: [210, 216, 225], lineWidth: 0.1 }, headStyles: { fillColor: [4, 44, 107], textColor: 255, fontStyle: 'bold' }, alternateRowStyles: { fillColor: [246, 248, 251] }, margin: { left: 10, right: 10 } };
+  const TBL = { theme: 'grid', styles: { font: 'helvetica', fontSize: 8, cellPadding: 1.6, lineColor: [210, 216, 225], lineWidth: 0.1 }, headStyles: { fillColor: [62, 139, 47], textColor: 255, fontStyle: 'bold' }, alternateRowStyles: { fillColor: [246, 248, 251] }, margin: { left: 10, right: 10 } };
   const sevColor = { VIOLATION: [200, 40, 40], 'AT LIMIT': [170, 120, 0], WARNING: [40, 90, 170] };
   function section(doc, y, title) {
     if (y > doc.internal.pageSize.getHeight() - 30) { doc.addPage(); y = 16; }
@@ -237,15 +250,17 @@ export function makeReport(ctx) {
 
   async function auditPdf(A, M, T) {
     const jsPDF = await loadPdf();
-    const NAVY = [4, 44, 107], GREEN = [139, 180, 12], INK = [28, 30, 36], GREY = [110, 116, 128];
+    // Domestic Airlines colours: green for headings, red for accents
+    const NAVY = BRAND.green, GREEN = BRAND.red, INK = [28, 30, 36], GREY = [110, 116, 128];
     const doc = new jsPDF({ unit: 'mm', format: 'a4' });
     const W = 210, H = 297, L = 20, RM = 190, TW = RM - L;
     const st = A.st;
-    doc.setFillColor(...NAVY); doc.rect(0, 0, W, 26, 'F');
-    doc.setFillColor(...GREEN); doc.rect(0, 26, W, 1.6, 'F');
-    doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.text('TASSILI AIRLINES', L, 13);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(205, 218, 240); doc.text(pdfTxt('Opérations aériennes  -  Secteur Q400'), L, 19.5);
-    doc.setFontSize(9); doc.setTextColor(...GREEN); doc.setFont('helvetica', 'bold'); doc.text('NOTE INTERNE', RM, 13, { align: 'right' });
+    const logo = await loadLogo();
+    if (logo) doc.addImage(logo, 'PNG', L, 8, 66, 11.45);
+    else { doc.setTextColor(...NAVY); doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.text('DOMESTIC AIRLINES', L, 15); }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...NAVY); doc.text('NOTE INTERNE', RM, 12.5, { align: 'right' });
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...GREY); doc.text(pdfTxt('Opérations aériennes  -  Secteur Q400'), RM, 18, { align: 'right' });
+    doc.setFillColor(...NAVY); doc.rect(L, 23, TW, 0.9, 'F'); doc.setFillColor(...GREEN); doc.rect(L, 24.3, TW, 0.35, 'F');
     let y = 40;
     const today = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
     const field = (lab, val, x, yy, lw = 24) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(8.6); doc.setTextColor(...NAVY); doc.text(pdfTxt(lab), x, yy); doc.setFont('times', 'normal'); doc.setFontSize(11); doc.setTextColor(...INK); doc.text(pdfTxt(val), x + lw, yy); };
@@ -303,7 +318,7 @@ export function makeReport(ctx) {
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.3); doc.setTextColor(...GREY);
     doc.text(doc.splitTextToSize(pdfTxt(reglesFr()), TW), L, y);
     const n = doc.getNumberOfPages();
-    for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setDrawColor(...GREEN); doc.setLineWidth(0.3); doc.line(L, H - 12, RM, H - 12); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...GREY); doc.text(pdfTxt(`Tassili Airlines  -  Secteur Q400  -  ${M.ref}`), L, H - 7.5); doc.text(`${i} / ${n}`, RM, H - 7.5, { align: 'right' }); }
+    for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setDrawColor(...GREEN); doc.setLineWidth(0.3); doc.line(L, H - 12, RM, H - 12); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...GREY); doc.text(pdfTxt(`${COMPANY}  -  Secteur Q400  -  ${M.ref}`), L, H - 7.5); doc.text(`${i} / ${n}`, RM, H - 7.5, { align: 'right' }); }
     try { doc.save(`Note_Programme_Q400_${R.period.from.slice(0, 7)}.pdf`); toast('PDF téléchargé'); } catch (e) { toast('Téléchargement bloqué ici. Ouvrez l\'application sur GitHub.'); }
   }
 
