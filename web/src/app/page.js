@@ -55,6 +55,16 @@ export default function Dashboard() {
           {last.changes && last.changes.length > 0 && <ChangesTable list={last.changes.slice(0, 8)} />}
         </>) : (<><p className="muted">No update yet. The sample January roster is loaded.</p><Link className="btn pri" href="/import/">Import a roster PDF</Link></>)}
       </Card>
-    </div>
+        </div>
+    <Card title="Distribution of duties and flights" right={<span className="dim mono" style={{ textTransform: 'none', letterSpacing: 0 }}>vs rank average · amber = 20% above, blue = 20% below</span>} style={{ marginTop: 14 }}>
+      <div className="scroll"><table className="t dist"><thead><tr><th>Pilot</th><th>Flights</th><th>Sectors</th><th>Block</th><th>SBY</th><th>Duty days</th><th>Days off</th></tr></thead><tbody>
+        {['CP', 'FO'].map(rk => { const L = cs.filter(c => c.rank === rk && st[c.id].flightDuties + st[c.id].sby > 0), avg = k => L.reduce((a, c) => a + st[c.id][k], 0) / Math.max(1, L.length);
+          const A = { flightDuties: avg('flightDuties'), sectors: avg('sectors'), blockMin: avg('blockMin'), sby: avg('sby'), dutyDays: avg('dutyDays'), daysOff: avg('daysOff') };
+          const cell = (c, k, f = x => x) => { const v = st[c.id][k], r = A[k] ? v / A[k] : 1; return <td className="mono" style={{ color: r > 1.2 ? 'var(--amber)' : r < 0.8 ? 'var(--blu)' : undefined }}>{f(v)}</td>; };
+          return [<tr key={rk + 'h'}><td colSpan={7} className="muted" style={{ fontWeight: 600 }}>{rk === 'CP' ? 'Captains' : 'First Officers'} · average {A.flightDuties.toFixed(1)} flights · {HM(A.blockMin)} block · {A.sby.toFixed(1)} SBY</td></tr>,
+            ...cs.filter(c => c.rank === rk).sort((a, b) => st[b.id].blockMin - st[a.id].blockMin).map(c => <tr key={c.id}><td><Link href={`/crew/?id=${c.id}`}>{c.name}</Link></td>{cell(c, 'flightDuties')}{cell(c, 'sectors')}{cell(c, 'blockMin', HM)}{cell(c, 'sby')}{cell(c, 'dutyDays')}{cell(c, 'daysOff')}</tr>)];
+        })}
+      </tbody></table></div>
+    </Card>
   </>);
 }

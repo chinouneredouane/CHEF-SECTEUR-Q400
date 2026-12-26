@@ -21,7 +21,7 @@ function Audit() {
   useEffect(() => { setArchive(Store.audits()); }, []);
   const save = async (download = true, auto = false) => {
     const f = await rep.auditPdf(A, M, T, { download });
-    Store.addAudit({ month: R.period.from.slice(0, 7), period: rep.periodeFr(), source: R.source, ref: M.ref, from: M.from, auto, violations: A.viol.length, name: f.name, pdf: f.dataUri });
+    await Store.addAudit({ month: R.period.from.slice(0, 7), period: rep.periodeFr(), source: R.source, ref: M.ref, from: M.from, auto, violations: A.viol.length, name: f.name, pdf: f.dataUri });
     setArchive(Store.audits());
   };
   // a new roster was just uploaded: generate its audit automatically (once)
@@ -31,8 +31,14 @@ function Audit() {
     save(true, true).then(() => { app.toast(`Nouvel audit généré : ${rep.periodeFr()}`); router.replace('/audit/'); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params]);
-  const openPdf = a => { const w = window.open(); if (w) { w.document.write(`<iframe src="${a.pdf}" style="border:0;width:100%;height:100%" title="${a.name}"></iframe>`); } else { const l = document.createElement('a'); l.href = a.pdf; l.download = a.name; l.click(); } };
-  const dl = a => { const l = document.createElement('a'); l.href = a.pdf; l.download = a.name; l.click(); };
+  const dl = async a => {
+    const uri = await Store.auditPdf(a.id);
+    if (!uri) { app.toast('PDF no longer kept on this device'); return; }
+    const blob = await (await fetch(uri)).blob();
+    const url = URL.createObjectURL(blob), l = document.createElement('a');
+    l.href = url; l.download = a.name; document.body.appendChild(l); l.click(); l.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
   const { who, dCourt, hFr, heureFr, periodeFr, REGLE, EQUIP, anomFr, detailFr, calcFr, reglesFr } = rep;
   const st = A.st;
   const today = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -103,10 +109,10 @@ function Audit() {
     </article>
     <div className="card" style={{ maxWidth: 860, margin: '18px auto 0' }}>
       <h3>Historique des audits<span className="sp" /><span className="dim" style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 400 }}>un audit est généré à chaque chargement de programme</span></h3>
-      {archive.length ? <div className="scroll"><table className="t"><thead><tr><th>Généré le</th><th>Période</th><th>Programme</th><th>Réf.</th><th>Points</th><th /></tr></thead><tbody>
+      {archive.length ? <div className="scroll"><table className="t stack"><thead><tr><th>Généré le</th><th>Période</th><th>Programme</th><th>Réf.</th><th>Points</th><th /></tr></thead><tbody>
         {archive.map(a => <tr key={a.id}><td className="mono" style={{ fontSize: 12 }}>{new Date(a.at).toLocaleString('fr-FR')}{a.auto && <div className="dim" style={{ fontSize: 11 }}>automatique</div>}</td><td>{a.period}</td><td className="dim" style={{ fontSize: 12 }}>{a.source}</td><td className="mono">{a.ref}</td><td className="mono">{a.violations}</td>
-          <td><div className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>{a.pdf ? <><button className="btn sm" onClick={() => openPdf(a)}>Ouvrir</button><button className="btn sm" onClick={() => dl(a)}>Télécharger</button></> : <span className="dim" style={{ fontSize: 11 }}>PDF non conservé</span>}
-            <button className="btn sm bad" onClick={() => { Store.deleteAudit(a.id); setArchive(Store.audits()); }}>×</button></div></td></tr>)}
+          <td><div className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>{a.hasPdf || a.pdf ? <button className="btn sm" onClick={() => dl(a)}>PDF</button> : <span className="dim" style={{ fontSize: 11 }}>PDF non conservé</span>}
+            <button className="btn sm bad" onClick={async () => { await Store.deleteAudit(a.id); setArchive(Store.audits()); }}>×</button></div></td></tr>)}
       </tbody></table></div> : <div className="empty">Aucun audit généré pour le moment.</div>}
     </div>
   </>);

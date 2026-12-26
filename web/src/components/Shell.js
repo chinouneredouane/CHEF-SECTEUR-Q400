@@ -82,7 +82,7 @@ export default function Shell({ children }) {
           {!online && <span className="net">Offline</span>}
           {monthKeys.length > 1 && <select className="inp" id="month" value={curKey} onChange={e => { Store.setActive(e.target.value); refresh(); }} title="Roster month">{monthKeys.map(k => <option key={k} value={k}>{monthLabel(k)}</option>)}</select>}
           {R && <Search />}
-          <Link className="btn pri" href="/import/">Import PDF</Link>
+          {p !== '/import/' && <Link className="btn pri top-import" href="/import/">Import PDF</Link>}
         </header>
         {unack && p !== '/import/' && <Link href="/import/" className="banner">Roster updated from <b>{unack.source}</b> — {unack.summary}. Review and acknowledge →</Link>}
         <main className="view" key={p}>{R || p === '/import/' || p === '/settings/' ? children : <div className="empty">No roster loaded. <Link href="/import/">Import a PDF</Link></div>}</main>

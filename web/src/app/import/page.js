@@ -36,7 +36,8 @@ export default function Import() {
   const apply = async () => {
     const { nr, name, report, same, cur } = state;
     if (cur && !(await ask(`Load ${name}?\n\nEverything stored before is erased: the old roster${Store.monthKeys().length > 1 ? 's' : ''}, swap requests and update log. The alerts, block hours, training and rosters are rebuilt, and a new audit is generated automatically (PDF downloaded and kept in the audit history).`, 'Erase and load'))) return;
-    Store.replaceAll(nr, { source: name, reports: [report], summary: same ? `${report.total} change(s) vs previous version · ${nr.crews.length} pilots` : `${monthLabel(nr.period.from.slice(0, 7))} · ${nr.crews.length} pilots` });
+    const ok = Store.replaceAll(nr, { source: name, reports: [report], summary: same ? `${report.total} change(s) vs previous version · ${nr.crews.length} pilots` : `${monthLabel(nr.period.from.slice(0, 7))} · ${nr.crews.length} pilots` });
+    if (!ok) await ask('This device refused to save the roster (browser storage full or private browsing).\n\nThe new roster and its audit are used now, but they will be lost when the page is closed. Free some space (Settings → Reset all data) or leave private browsing, then load the PDF again.', 'Continue');
     setState(null); refresh(); toast(same ? `Roster replaced: ${report.total} change(s) from the previous version` : `New roster loaded: ${nr.crews.length} pilots`);
     router.push('/audit/?auto=1');
   };
@@ -53,14 +54,15 @@ export default function Import() {
       </div>)}
     <label className={`drop ${over ? 'over' : ''}`} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={e => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) handle(f); }}>
       <input id="file" type="file" accept="application/pdf" hidden onChange={e => { if (e.target.files[0]) handle(e.target.files[0]); e.target.value = ''; }} />
-      <b>Drop the new AIMS crew schedule PDF here — any month</b>
-      <span className="muted">The new PDF replaces everything stored before and a new audit is made · read on this device, nothing is uploaded</span>
+      <span className="drop-ic">⤓</span><b>Choose the new AIMS roster PDF</b>
+      <span className="muted">Any month · it replaces everything stored before and a new audit is generated · read on this device, nothing is uploaded</span>
     </label>
     {s && s.busy && <Card style={{ marginTop: 14 }}>Reading PDF and comparing with the stored roster…</Card>}
     {s && s.err && <div className="card" style={{ marginTop: 14, borderColor: '#6b2c2c' }}><b style={{ color: 'var(--red)' }}>Could not read this PDF</b><p className="help">{s.err}</p></div>}
     {s && s.nr && (
       <div className="card" id="prev" style={{ marginTop: 14 }}>
         <h3>Preview — {s.name}</h3>
+        <div className="actbar"><button className="btn pri" id="apply" onClick={apply}>Erase and load this roster</button><button className="btn" onClick={() => setState(null)}>Cancel</button></div>
         <div className="grid k4" style={{ marginBottom: 14 }}>
           <Kpi v={s.nr.crews.length} l="Pilots in the PDF" s={`${s.nr.crews.filter(c => c.rank === 'CP').length} Captains · ${s.nr.crews.filter(c => c.rank === 'FO').length} First Officers`} />
           <Kpi v={`${fd(s.nr.period.from).slice(0, 5)}–${fd(s.nr.period.to).slice(0, 5)}`} l="Period in the PDF" s={`${s.nr.period.days} days · ${monthLabel(s.nr.period.from.slice(0, 7))}`} />
@@ -69,7 +71,7 @@ export default function Import() {
         {s.mism.length > 0 && <p className="help" style={{ color: 'var(--red)' }}>Block totals differ for: {s.mism.map(c => c.name).join(', ')}</p>}
         {s.same && <p className="help" style={{ margin: '0 0 8px' }}>Same period as the current roster: here is what this version changes.</p>}
         <ChangeReport r={s.report} />
-        <div className="row" style={{ marginTop: 6 }}><button className="btn pri" id="apply" onClick={apply}>Erase and load this roster</button><button className="btn" onClick={() => setState(null)}>Cancel</button></div>
+        <div className="row" style={{ marginTop: 6 }}><button className="btn pri" onClick={apply}>Erase and load this roster</button><button className="btn" onClick={() => setState(null)}>Cancel</button></div>
       </div>)}
     <div className="grid g2" style={{ marginTop: 14 }}>
       <Card title="Current roster">

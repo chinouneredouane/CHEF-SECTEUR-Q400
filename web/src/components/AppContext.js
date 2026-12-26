@@ -30,6 +30,7 @@ export function AppProvider({ children }) {
   const ask = useCallback((msg, ok = 'Confirm') => new Promise(res => setDialog({ msg, ok, res })), []);
 
   useEffect(() => {
+    Store.migrate();
     // stay unlocked until this browser tab is closed
     try { const keep = sessionStorage.getItem('q400.unlocked'); if (keep) { setSample(JSON.parse(keep)); setUnlocked(true); } } catch (e) {}
     fetch(`${BASE}/roster.enc.json`).then(r => r.json()).then(j => { encRef.current = j; }).catch(() => {});

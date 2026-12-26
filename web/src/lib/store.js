@@ -2,11 +2,16 @@
    Replace with an API client for multi-user use. */
 import FTL from './rules';
 import { monthKey, prevKey } from './months';
+import { idbSet, idbGet, idbDel, idbClear } from './idb';
 
 const K = { audits: 'q400.audits', months: 'q400.months', active: 'q400.active', roster: 'q400.roster', settings: 'q400.settings', history: 'q400.history', swaps: 'q400.swaps' };
 const mem = {};
-const get = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return k in mem ? mem[k] : d; } };
-const set = (k, v) => { mem[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* quota / private mode */ } };
+// Reads prefer what was written in this session, so the app never falls back to old data
+// when the browser refuses to save (storage full, private mode).
+const get = (k, d) => { if (k in mem) return mem[k]; try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
+const set = (k, v) => { mem[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+const del = k => { delete mem[k]; try { localStorage.removeItem(k); } catch (e) {} };
+export let saveFailed = false;
 export const uid = () => Math.random().toString(36).slice(2, 9);
 
 function months() {
@@ -58,24 +63,37 @@ export const Store = {
      Settings (limits, codes, TRI/TRE list, memo sender) are kept; the memo reference and remarks restart. */
   replaceAll(r, entry) {
     const key = monthKey(r.period.from);
-    set(K.months, { [key]: r }); set(K.active, key); set(K.swaps, []);
+    // free space first (old months, log and swaps are erased anyway)
+    [K.months, K.history, K.swaps, K.roster].forEach(del);
+    const ok = set(K.months, { [key]: r });
+    set(K.active, key); set(K.swaps, []);
     set(K.history, [Object.assign({ id: uid(), at: new Date().toISOString(), type: 'import', ack: new Date().toISOString() }, entry)]);
-    try { localStorage.removeItem(K.roster); } catch (e) {}
     const st = get(K.settings, {});
     if (st.memo) { delete st.memo.ref; st.memo.remarks = ''; set(K.settings, st); }
+    saveFailed = !ok;
+    return ok;
   },
-  /* Archive of generated audits (PDF kept for the last 10; survives new uploads) */
+  /* Archive of generated audits. The list is small (localStorage); the PDFs go to IndexedDB. */
   audits: () => get(K.audits, []),
-  addAudit(a) {
-    const list = [Object.assign({ id: uid(), at: new Date().toISOString() }, a), ...Store.audits()];
-    list.forEach((x, i) => { if (i >= 10) delete x.pdf; });
-    for (let n = list.length; n > 0; n--) {   // drop the oldest PDFs if the browser storage is full
-      try { localStorage.setItem(K.audits, JSON.stringify(list.slice(0, 40))); mem[K.audits] = list.slice(0, 40); return; }
-      catch (e) { const last = [...list].reverse().find(x => x.pdf); if (!last) break; delete last.pdf; }
-    }
-    mem[K.audits] = list.slice(0, 40);
+  async addAudit(a) {
+    const { pdf, ...meta } = a;
+    const id = uid();
+    if (pdf) await idbSet('audit:' + id, pdf);
+    const list = [Object.assign({ id, at: new Date().toISOString(), hasPdf: !!pdf }, meta), ...Store.audits()];
+    for (const x of list.slice(20)) await idbDel('audit:' + x.id);
+    set(K.audits, list.slice(0, 20));
   },
-  deleteAudit(id) { set(K.audits, Store.audits().filter(x => x.id !== id)); },
+  auditPdf: id => idbGet('audit:' + id),
+  async deleteAudit(id) { await idbDel('audit:' + id); set(K.audits, Store.audits().filter(x => x.id !== id)); },
+  /* earlier versions kept the PDFs inside localStorage: move them out to free space */
+  async migrate() {
+    try {
+      const raw = localStorage.getItem(K.audits); if (!raw || !raw.includes('data:application/pdf')) return;
+      const list = JSON.parse(raw);
+      for (const x of list) { if (x.pdf) { await idbSet('audit:' + x.id, x.pdf); delete x.pdf; x.hasPdf = true; } }
+      set(K.audits, list);
+    } catch (e) { /* ignore */ }
+  },
   deleteMonth(key) { const m = months(); delete m[key]; set(K.months, m); if (get(K.active, null) === key) set(K.active, Object.keys(m).sort().pop() || null); },
   exportAll: () => ({ months: months(), active: get(K.active, null), settings: get(K.settings, {}), history: Store.history(), swaps: Store.swaps(), exported: new Date().toISOString() }),
   importAll(o) {
@@ -83,6 +101,6 @@ export const Store = {
     if (o.active) set(K.active, o.active);
     if (o.settings) set(K.settings, o.settings); if (o.history) set(K.history, o.history); if (o.swaps) set(K.swaps, o.swaps);
   },
-  reset() { Object.values(K).forEach(k => { delete mem[k]; try { localStorage.removeItem(k); } catch (e) {} }); }
+  reset() { Object.values(K).forEach(del); idbClear(); }
 };
 export default Store;
