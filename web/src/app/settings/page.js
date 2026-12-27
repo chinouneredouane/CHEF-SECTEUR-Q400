@@ -7,7 +7,7 @@ import Store from '@/lib/store';
 import FTL from '@/lib/rules';
 
 export default function Settings() {
-  const { R, S, toast, ask, refresh } = useApp();
+  const { R, S, toast, ask, refresh, lock } = useApp();
   const router = useRouter();
   const [v, setV] = useState(() => ({ ...S, offCodes: S.offCodes.join(', '), neutralCodes: S.neutralCodes.join(', '), simCodes: S.simCodes.join(', '), trainingCodes: S.trainingCodes.join(', '), medicalCodes: S.medicalCodes.join(', '), otherIgnore: S.otherIgnore.join(', ') }));
   const set = k => e => setV(x => ({ ...x, [k]: e.target.value }));
@@ -24,6 +24,7 @@ export default function Settings() {
   };
   const toggleInstr = id => setV(x => ({ ...x, instructorIds: x.instructorIds.includes(id) ? x.instructorIds.filter(i => i !== id) : [...x.instructorIds, id] }));
   return (<>
+    <Card title="Access"><div className="row" style={{ alignItems: 'center', gap: 12, flexWrap: 'wrap' }}><span className="help" style={{ margin: 0, flex: 1, minWidth: 200 }}>This device stays unlocked: the password is asked once. Lock it to be asked again at the next visit.</span><button className="btn" id="lockdev" onClick={async () => { if (await ask('Lock this device? The password will be asked at the next visit. Your roster and audits stay on the device.', 'Lock')) lock(); }}>Lock this device</button></div></Card>
     <Card title="Duty definition"><div className="formgrid">
       <label className="f">Home base<input className="inp mono" value={v.base} onChange={set('base')} /></label>
       {num('tzOffsetH', 'Local time offset (h)', 'ALG = +1')}{num('reportMin', 'Report before STD (min)')}{num('postMin', 'Release after STA (min)')}{num('dhPostMin', 'Release after positioning (min)')}

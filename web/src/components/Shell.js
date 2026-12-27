@@ -25,11 +25,12 @@ function Lock() {
     try { await unlock(pw); } catch { setMsg('Wrong password.'); setBusy(false); }
   };
   return (
-    <div className="lock"><form className="box" onSubmit={submit} autoComplete="off">
+    <div className="lock"><form className="box" onSubmit={submit}>
       <div style={{ paddingBottom: 18 }}><Brand /></div>
-      <label className="f">Password<input id="lockpw" className="inp mono" type="password" inputMode="numeric" autoFocus value={pw} onChange={e => setPw(e.target.value)} style={{ fontSize: 18, letterSpacing: 3 }} /></label>
+      <label className="f">Password<input id="lockpw" className="inp mono" type="password" autoComplete="current-password" autoCapitalize="off" autoCorrect="off" autoFocus value={pw} onChange={e => setPw(e.target.value)} style={{ fontSize: 18, letterSpacing: 3 }} /></label>
       <div className="help" style={{ minHeight: 20, margin: '8px 0', color: msg === 'Wrong password.' ? 'var(--red)' : undefined }}>{msg}</div>
       <button className="btn pri" style={{ width: '100%' }} disabled={busy}>Unlock</button>
+      <p className="help" style={{ marginTop: 10, textAlign: "center" }}>Asked once on this device. Use Settings → Lock this device to ask again.</p>
     </form></div>
   );
 }
@@ -55,7 +56,7 @@ export default function Shell({ children }) {
   const app = useApp();
   const path = usePathname() || '/';
   const p = path.endsWith('/') ? path : path + '/';
-  if (!app.unlocked) return <Lock />;
+  if (!app.unlocked) return app.checking ? <div className="lock" /> : <Lock />;
   const { R, EV, swaps, online, F, history = [], monthKeys = [], refresh } = app;
   const unack = history.find(h => h.type === 'import' && h.reports && !h.ack);
   const curKey = R ? R.period.from.slice(0, 7) : null;

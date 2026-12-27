@@ -4,6 +4,8 @@ import FTL from '@/lib/rules';
 import Store from '@/lib/store';
 import { makeFmt, BASE } from '@/lib/fmt';
 import { toFlightTimes } from '@/lib/parser';
+import { idbGet, idbSet, idbDel } from '@/lib/idb';
+const REMEMBER = 'q400.remember';
 
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
@@ -18,6 +20,7 @@ async function decrypt(E, pw) {
 
 export function AppProvider({ children }) {
   const [unlocked, setUnlocked] = useState(false);
+  const [checking, setChecking] = useState(true);
   const [sample, setSample] = useState(null);
   const [rev, setRev] = useState(0);
   const [toasts, setToasts] = useState([]);
@@ -32,9 +35,14 @@ export function AppProvider({ children }) {
 
   useEffect(() => {
     Store.migrate();
-    // stay unlocked until this browser tab is closed
-    try { const keep = sessionStorage.getItem('q400.unlocked'); if (keep) { setSample(JSON.parse(keep)); setUnlocked(true); } } catch (e) {}
-    fetch(`${BASE}/roster.enc.json`).then(r => r.json()).then(j => { encRef.current = j; }).catch(() => {});
+    // remembered on this device: the password is asked once, not at each visit.
+    // Only a marker of the encrypted file is kept; if the password changes, the marker no longer matches and it is asked again.
+    let mark = null; try { mark = localStorage.getItem(REMEMBER); } catch (e) {}
+    if (mark) idbGet('sample').then(d => { if (d) { setSample(d); setUnlocked(true); } setChecking(false); }); else setChecking(false);
+    fetch(`${BASE}/roster.enc.json`, { cache: 'no-store' }).then(r => r.json()).then(j => {
+      encRef.current = j;
+      if (mark && mark !== j.iv) { try { localStorage.removeItem(REMEMBER); } catch (e) {} idbDel('sample'); setUnlocked(false); setSample(null); }
+    }).catch(() => {});
     const on = () => setOnline(navigator.onLine);
     on(); addEventListener('online', on); addEventListener('offline', on);
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
@@ -54,16 +62,21 @@ export function AppProvider({ children }) {
     let E = encRef.current;
     if (!E) { E = await fetch(`${BASE}/roster.enc.json`).then(r => r.json()); encRef.current = E; }
     const data = await decrypt(E, pw);
-    try { sessionStorage.setItem('q400.unlocked', JSON.stringify(data)); } catch (e) {}
+    await idbSet('sample', data);
+    try { localStorage.setItem(REMEMBER, E.iv); } catch (e) {}
     setSample(data); setUnlocked(true);
+  }, []);
+  const lock = useCallback(async () => {
+    try { localStorage.removeItem(REMEMBER); sessionStorage.removeItem('q400.unlocked'); } catch (e) {}
+    await idbDel('sample'); setSample(null); setUnlocked(false);
   }, []);
 
   // ---- derived data, computed once per change (fast page switches) ----
   const value = useMemo(() => {
-    if (!unlocked) return { unlocked, unlock, online, toast, ask };
+    if (!unlocked) return { unlocked, checking, unlock, online, toast, ask };
     const S = Store.settings();
     const R = toFlightTimes(Store.roster(sample), S);
-    const base = { unlocked, unlock, online, toast, ask, refresh, setDrawer, R, S, Store, sample };
+    const base = { unlocked, unlock, lock, online, toast, ask, refresh, setDrawer, R, S, Store, sample };
     if (!R) return base;
     const PREV = toFlightTimes(Store.previous(R), S);
     const EV = FTL.evaluateWithHistory(R, PREV, S);
@@ -78,7 +91,7 @@ export function AppProvider({ children }) {
     const isInstr = id => (S.instructorIds || []).includes(id);
     return { ...base, EV, PREV, monthKeys, PAIRS, PAIRIDX, ALIDX, TRN, SIMS, F: makeFmt(R, S), crew: id => crewMap.get(id), isInstr, swaps: Store.swaps(), history: Store.history() };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unlocked, sample, rev, online, unlock, toast, ask, refresh]);
+  }, [unlocked, checking, sample, rev, online, unlock, lock, toast, ask, refresh]);
 
   return (
     <Ctx.Provider value={value}>

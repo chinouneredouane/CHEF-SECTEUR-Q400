@@ -221,3 +221,8 @@ label.f{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--mu
   table.stack thead{display:none}table.stack tr{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:8px 0;border-bottom:1px solid var(--line)}table.stack td{border:0;padding:1px 0}
   .memo-tools{grid-template-columns:1fr}
 }
+/* never wider than the phone: long values and wide tables scroll inside their card */
+.view,.grid>*,.f,.row>*{min-width:0}
+.inp{max-width:100%;min-width:0;box-sizing:border-box}
+@media (max-width:760px){.card{overflow-x:auto}.f .inp{width:100%}}
+@media (max-width:760px){.rgrid{grid-template-columns:minmax(0,1fr)!important}}

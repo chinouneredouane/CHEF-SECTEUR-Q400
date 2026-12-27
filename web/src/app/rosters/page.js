@@ -28,7 +28,7 @@ export default function Rosters() {
       <span style={{ flex: 1 }} />
       <button className="btn pri" id="pdfAll" disabled={!ids.length || busy} onClick={() => run(() => rep.pilotsPdf(ids))}>{busy ? 'Generating…' : `Generate ${ids.length} roster${ids.length > 1 ? 's' : ''} (one PDF, one pilot per page)`}</button>
     </div>
-    <div className="grid" style={{ gridTemplateColumns: 'minmax(240px,320px) minmax(0,1fr)', alignItems: 'start' }}>
+    <div className="grid rgrid" style={{ gridTemplateColumns: 'minmax(240px,320px) minmax(0,1fr)', alignItems: 'start' }}>
       <Card title={`Pilots (${ids.length} selected)`}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: '70vh', overflow: 'auto' }}>
           {list.map(x => (
