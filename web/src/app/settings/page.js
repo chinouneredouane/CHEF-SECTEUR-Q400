@@ -14,7 +14,7 @@ export default function Settings() {
   const num = (k, l, h) => <label key={k} className="f">{l}<input className="inp mono" type="number" step="any" value={v[k]} onChange={set(k)} />{h && <span className="help">{h}</span>}</label>;
   const list = (k, l, h, span = 2) => <label key={k} className="f" style={{ gridColumn: `span ${span}` }}>{l}<input className="inp mono" value={v[k]} onChange={set(k)} />{h && <span className="help">{h}</span>}</label>;
   const LISTS = ['offCodes', 'neutralCodes', 'simCodes', 'trainingCodes', 'medicalCodes', 'otherIgnore'];
-  const NUMS = ['tzOffsetH', 'reportMin', 'postMin', 'dhPostMin', 'restBaseH', 'restAwayH', 'warnMarginMin', 'maxConsecDutyDays', 'minFridaysOff', 'fdpBaseH', 'fdpPerSectorMin', 'fdpFreeSectors', 'fdpMinH', 'duty7MaxH', 'duty28MaxH', 'block28MaxH'];
+  const NUMS = ['tzOffsetH', 'reportMin', 'postMin', 'dhPostMin', 'restBaseH', 'restAwayH', 'warnMarginMin', 'maxConsecDutyDays', 'restAfterExtended', 'minFridaysOff', 'fdpBaseH', 'fdpPerSectorMin', 'fdpFreeSectors', 'fdpMinH', 'duty7MaxH', 'duty28MaxH', 'block28MaxH'];
   const save = () => {
     const o = { ...Store.settings(), ...v };
     LISTS.forEach(k => { o[k] = String(v[k]).split(',').map(x => x.trim().toUpperCase()).filter(Boolean); });
@@ -32,7 +32,7 @@ export default function Settings() {
     </div></Card>
     <Card title="Limits" style={{ marginTop: 14 }}><div className="formgrid">
       {num('restBaseH', 'Min rest at base (h)')}{num('restAwayH', 'Min rest away from base (h)')}{num('warnMarginMin', 'Warning margin (min)')}
-      {num('maxConsecDutyDays', 'Max consecutive duty days')}{num('minFridaysOff', 'Min Fridays off per roster')}
+      {num('maxConsecDutyDays', 'Consecutive duty days before 1 RLH')}{num('restAfterExtended', 'RLH needed after one extra day')}{num('minFridaysOff', 'Min Fridays off per roster')}
       {num('fdpBaseH', 'FDP base (h)')}{num('fdpPerSectorMin', 'FDP reduction per sector (min)')}{num('fdpFreeSectors', 'Sectors before reduction')}{num('fdpMinH', 'FDP minimum (h)')}
       {num('duty7MaxH', 'Max duty / 7 days (h)')}{num('duty28MaxH', 'Max duty / 28 days (h)')}{num('block28MaxH', 'Max block / 28 days (h)')}
     </div></Card>

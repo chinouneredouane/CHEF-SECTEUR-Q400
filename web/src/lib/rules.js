@@ -11,7 +11,8 @@
     restAwayH: 10,            // minimum rest away from base
     warnMarginMin: 30,        // "WARNING" when margin below this
     sbyIsDuty: true,          // standby counts as duty for rest and duty-day checks
-    maxConsecDutyDays: 6,
+    maxConsecDutyDays: 6,     // then 1 RLH; one more day allowed if followed by restAfterExtended RLH
+    restAfterExtended: 2,
     minFridaysOff: 1,         // per roster period
     fdpBaseH: 13, fdpPerSectorMin: 30, fdpFreeSectors: 2, fdpMinH: 9,
     duty7MaxH: 60, duty28MaxH: 190, block28MaxH: 100,
@@ -102,7 +103,23 @@
       busy[i] = k;
     });
     let run = [];
-    const flush = () => { if (run.length > S.maxConsecDutyDays) push('Consecutive duty days', 'VIOLATION', run[0], `${run.length} duty days in a row (max ${S.maxConsecDutyDays})`, run.map(i => `${i + 1}:${busy[i]}`).join(' · ')); run = []; };
+    // 6 duty days in a row (SBY and training included) must be followed by 1 RLH; 7 are allowed only if followed by 2 RLH; 8 or more never.
+    const isRest = i => !busy[i] && S.offCodes.includes(((c.codes[i] || '').split(' ')[0]));
+    const flush = () => {
+      const n = run.length, max = S.maxConsecDutyDays, ext = max + 1, need = S.restAfterExtended || 2;
+      if (n >= max) {
+        const end = run[n - 1], calc = run.map(i => `${i + 1}:${busy[i]}`).join(' · ');
+        const after = k => end + k < nDays ? (isRest(end + k) ? 'rest' : 'no') : 'unknown';
+        const say = (sev, msg, fr) => { push('Consecutive duty days', sev, run[0], msg, calc); alerts[alerts.length - 1].fr = fr; };
+        if (n > ext) say('VIOLATION', `${n} duty days in a row (max ${ext}, then ${need} RLH)`, `${n} jours de service consécutifs (maximum ${ext}, suivis de ${need} RLH)`);
+        else if (n === ext) {
+          const f = [...Array(need)].map((_, k) => after(k + 1));
+          if (f.includes('no')) say('VIOLATION', `${n} duty days in a row not followed by ${need} RLH`, `${n} jours de service consécutifs non suivis de ${need} RLH`);
+          else if (f.includes('unknown')) say('WARNING', `${n} duty days in a row: ${need} RLH needed after day ${end + 1}, check next month`, `${n} jours de service consécutifs : ${need} RLH à prévoir en début de mois suivant`);
+        } else if (after(1) === 'no') say('VIOLATION', `${n} duty days in a row not followed by an RLH`, `${n} jours de service consécutifs non suivis d'un RLH`);
+      }
+      run = [];
+    };
     for (let i = 0; i < nDays; i++) { if (busy[i]) run.push(i); else flush(); }
     flush();
     // 5. Fridays off

@@ -175,6 +175,7 @@ export function makeReport(ctx) {
   const anomFr = i => ANOM[i] || i.replace(/(\d+) instructors/, '$1 instructeurs').replace(/(\d+) trainees/, '$1 stagiaires');
   function detailFr(a) {
     let m;
+    if (a.rule === 'Consecutive duty days' && a.fr) return a.fr;
     if (a.rule === 'Consecutive duty days' && (m = a.msg.match(/^(\d+)/))) return `${m[1]} jours de service consécutifs (maximum ${S.maxConsecDutyDays})`;
     if (a.rule === 'Friday off' && (m = a.msg.match(/^(\d+)/))) return `${m[1]} vendredi de repos (minimum ${S.minFridaysOff})`;
     if (a.rule === 'Min rest' && (m = a.msg.match(/^([\d:]+) rest (at base|at (\w+)) \(min ([\d:]+)\)/))) return `Repos de ${m[1].replace(':', ' h ')} ${m[2] === 'at base' ? 'à la base' : 'à ' + m[3]} (minimum ${m[4].replace(':', ' h ')})`;
@@ -221,7 +222,7 @@ export function makeReport(ctx) {
     if (A.viol.length) {
       const parts = [];
       const nb = Object.keys(g).length;
-      if (nb) parts.push(`${nb > 1 ? `${nb} pilotes dépassent` : '1 pilote dépasse'} la limite de ${S.maxConsecDutyDays} jours de service consécutifs : ${etList(Object.entries(g).map(([id, L]) => `${le(crew(id))} (${L.map(a => `${+a.msg.match(/^\d+/)[0]} jours à compter du ${dFr(a.day)}`).join(' ; ')})`))}`);
+      if (nb) parts.push(`${nb > 1 ? `${nb} pilotes ne respectent pas` : '1 pilote ne respecte pas'} la règle des jours de service consécutifs (${S.maxConsecDutyDays} jours suivis d'un RLH, ou ${S.maxConsecDutyDays + 1} jours suivis de ${S.restAfterExtended || 2} RLH) : ${etList(Object.entries(g).map(([id, L]) => `${le(crew(id))} (${L.map(a => `${a.fr ? a.fr.replace(/ \(.*\)$/, '') : +a.msg.match(/^\d+/)[0] + ' jours'} à compter du ${dFr(a.day)}`).join(' ; ')})`))}`);
       if (fr.length) parts.push(`${etList(fr.map(a => le(crew(a.crewId))))} ne ${fr.length > 1 ? 'bénéficient' : 'bénéficie'} d'aucun vendredi de repos sur la période`);
       if (other.length) parts.push(`${plFr(other.length, 'autre point concerne', 'autres points concernent')} : ${etList([...new Set(other.map(a => (REGLE[a.rule] || a.rule).toLowerCase()))])}`);
       P.push(`${A.viol.length > 1 ? `${A.viol.length} points nécessitent` : 'Un point nécessite'} une correction avant la validation définitive du programme. ${parts.map(x => x[0].toUpperCase() + x.slice(1)).join('. ')}.`);
@@ -248,7 +249,7 @@ export function makeReport(ctx) {
     return { P, act };
   }
 
-  const reglesFr = () => `Règles appliquées : présentation ${S.reportMin} min avant le départ et fin de service ${S.postMin} min après l'arrivée ; repos minimum de ${S.restBaseH} h à ${S.base} et de ${S.restAwayH} h hors base ; ${S.maxConsecDutyDays} jours de service consécutifs au maximum ; au moins ${S.minFridaysOff} vendredi de repos ; temps de service limité à ${S.duty7MaxH} h sur 7 jours et ${S.duty28MaxH} h sur 28 jours ; heures bloc limitées à ${S.block28MaxH} h sur 28 jours ; les jours TEMP, CA (congé), CM (maladie) et INPV (indisponibilité) sont comptés comme jours non travaillés.${R.timesAreDuty ? ` Les horaires de la mise à jour étant des horaires de service (présentation et fin de service), les heures de départ et d'arrivée en ont été déduites.` : ''}`;
+  const reglesFr = () => `Règles appliquées : présentation ${S.reportMin} min avant le départ et fin de service ${S.postMin} min après l'arrivée ; repos minimum de ${S.restBaseH} h à ${S.base} et de ${S.restAwayH} h hors base ; ${S.maxConsecDutyDays} jours de service consécutifs (réserves et formation comprises) suivis d'au moins un RLH, ou ${S.maxConsecDutyDays + 1} jours suivis de ${S.restAfterExtended || 2} RLH ; au moins ${S.minFridaysOff} vendredi de repos ; temps de service limité à ${S.duty7MaxH} h sur 7 jours et ${S.duty28MaxH} h sur 28 jours ; heures bloc limitées à ${S.block28MaxH} h sur 28 jours ; les jours TEMP, CA (congé), CM (maladie) et INPV (indisponibilité) sont comptés comme jours non travaillés.${R.timesAreDuty ? ` Les horaires de la mise à jour étant des horaires de service (présentation et fin de service), les heures de départ et d'arrivée en ont été déduites.` : ''}`;
 
   async function auditPdf(A, M, T, opts = {}) {
     const jsPDF = await loadPdf();
