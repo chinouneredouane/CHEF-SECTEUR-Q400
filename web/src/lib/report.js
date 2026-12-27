@@ -23,7 +23,7 @@ async function loadPdf() {
 }
 
 export function makeReport(ctx) {
-  const { R, S, EV, PAIRS, TRN, SIMS, ALIDX, isInstr, toast, history, swaps: swapsList } = ctx;
+  const { R, S, EV, PAIRS, TRN, SIMS, ALIDX, isInstr, toast, ask, history, swaps: swapsList } = ctx;
   const crew = ctx.crew;
   const { dateOf, fmtDate, isFri, lt, dayIdx } = ctx.F;
   const pdfTxt = v => String(v == null ? '' : v).replace(/→/g, '->').replace(/↳/g, '>').replace(/⇄/g, '<->').replace(/[–—]/g, '-').replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/′/g, "'").replace(/[^\x00-\xFF]/g, '');
@@ -45,7 +45,7 @@ export function makeReport(ctx) {
   }
   function pdfFooter(doc) {
     const n = doc.getNumberOfPages(), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
-    for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(120); doc.text(pdfTxt(`${COMPANY} · Source: ${R.source} · times UTC (LT = UTC+${S.tzOffsetH}) · report ${S.reportMin} min / release ${S.postMin} min`), 10, H - 6); doc.text(`Page ${i} / ${n}`, W - 10, H - 6, { align: 'right' }); }
+    for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(120); doc.text(pdfTxt(`${COMPANY} · Chef Secteur Q400 · times UTC (LT = UTC+${S.tzOffsetH}) · report ${S.reportMin} min / release ${S.postMin} min`), 10, H - 6); doc.text(`Page ${i} / ${n}`, W - 10, H - 6, { align: 'right' }); }
   }
   const TBL = { theme: 'grid', styles: { font: 'helvetica', fontSize: 8, cellPadding: 1.6, lineColor: [210, 216, 225], lineWidth: 0.1 }, headStyles: { fillColor: [62, 139, 47], textColor: 255, fontStyle: 'bold' }, alternateRowStyles: { fillColor: [246, 248, 251] }, margin: { left: 10, right: 10 } };
   const sevColor = { VIOLATION: [200, 40, 40], 'AT LIMIT': [170, 120, 0], WARNING: [40, 90, 170] };
@@ -64,11 +64,25 @@ export function makeReport(ctx) {
     });
     doc.setTextColor(20, 20, 20); return y + 21;
   }
-  function savePdf(doc, name) {
+  /* The PDF is handed over as a file (never as a web link): on a phone it opens the share sheet with the file itself,
+     on a computer it is downloaded. Its name and title carry only the ID, the pilot's name and the month. */
+  async function savePdf(doc, name, title) {
     pdfFooter(doc);
-    try { doc.save(name); toast('PDF downloaded: ' + name); }
-    catch (e) { try { window.open(doc.output('bloburl'), '_blank'); } catch (e2) { toast('Download blocked here. Open the app on GitHub to export.'); } }
+    doc.setProperties({ title: title || name.replace(/\.pdf$/, '').replace(/_/g, ' '), author: `${COMPANY} - Chef Secteur Q400`, subject: title || '', creator: 'Chef Secteur Q400', keywords: '' });
+    const blob = doc.output('blob'), file = new File([blob], name, { type: 'application/pdf' });
+    const phone = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+    if (phone && navigator.canShare && navigator.canShare({ files: [file] })) {
+      const go = ask ? await ask(`Roster ready: ${name}`, 'Share PDF') : true;
+      if (!go) return;
+      try { await navigator.share({ files: [file], title: title || name }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    toast('PDF ready: ' + name);
   }
+
 
   function scheduleRows(c) {
     const rows = [];
@@ -114,7 +128,11 @@ export function makeReport(ctx) {
     const doc = new jsPDF({ orientation: 'l', unit: 'mm', format: 'a4' });
     ids.forEach((id, i) => { if (i) doc.addPage(); drawPilot(doc, id); });
     const one = ids.length === 1 && crew(ids[0]);
-    savePdf(doc, name || (one ? `Roster_${one.name.replace(/[^A-Za-z0-9]+/g, '_')}_${R.period.from.slice(0, 7)}.pdf` : `Rosters_Q400_${ids.length}_pilots_${R.period.from.slice(0, 7)}.pdf`));
+    const [yy, mm] = R.period.from.split('-');
+    const month = `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][+mm - 1]} ${yy}`;
+    const clean = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, ' ').trim();
+    if (one) { const t = `${one.id} ${clean(one.name)} ${month}`; await savePdf(doc, name || `${t.replace(/ /g, '_')}.pdf`, t); }
+    else { const t = `Q400 rosters ${ids.length} pilots ${month}`; await savePdf(doc, name || `${t.replace(/ /g, '_')}.pdf`, t); }
   }
 
   function auditData() {
@@ -323,7 +341,12 @@ export function makeReport(ctx) {
     const n = doc.getNumberOfPages();
     for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setDrawColor(...GREEN); doc.setLineWidth(0.3); doc.line(L, H - 12, RM, H - 12); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...GREY); doc.text(pdfTxt(`${COMPANY}  -  Secteur Q400  -  ${M.ref}`), L, H - 7.5); doc.text(`${i} / ${n}`, RM, H - 7.5, { align: 'right' }); }
     const name = `Note_Programme_Q400_${R.period.from.slice(0, 7)}_${(M.ref || '').replace(/[^A-Za-z0-9]+/g, '-')}.pdf`;
-    if (opts.download !== false) { try { doc.save(name); toast('PDF téléchargé'); } catch (e) { toast('Téléchargement bloqué ici. Ouvrez l\'application sur GitHub.'); } }
+    doc.setProperties({ title: `Note programme Q400 ${R.period.from.slice(0, 7)}`, author: `${COMPANY} - Chef Secteur Q400`, creator: 'Chef Secteur Q400' });
+    if (opts.download !== false) {
+      // downloaded as a file (no web link), so it can be forwarded from the phone as a PDF
+      try { const u = URL.createObjectURL(doc.output('blob')), l = document.createElement('a'); l.href = u; l.download = name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 10000); toast('PDF téléchargé'); }
+      catch (e) { toast('Téléchargement impossible sur cet appareil.'); }
+    }
     return { name, dataUri: doc.output('datauristring') };
   }
 
