@@ -108,3 +108,25 @@ export function download(name, type, data) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+
+/* Q400 sector hours: paired flights (each flight counted once, Captain and First Officer matched),
+   then the global hours of Captains and of First Officers underneath. */
+export function SectorHours({ H, missing, href }) {
+  const HMf = m => `${Math.floor(m / 60)}:${String(Math.round(m % 60)).padStart(2, '0')}`;
+  return (
+    <div className="card sector">
+      <div className="sec-top">
+        <div className="sec-l">Q400 sector hours <span>paired Captain / First Officer flights</span></div>
+        <div className="sec-v">{missing ? '—' : HMf(H.sectorMin)}</div>
+      </div>
+      {missing ? <div className="help" style={{ margin: 0 }}>Not in this PDF: the daily update shows duty times only.</div> : <>
+        <div className="sec-sub">
+          <div><span>Captains</span><b>{HMf(H.cpMin)}</b></div>
+          <div><span>First Officers</span><b>{HMf(H.foMin)}</b></div>
+          <div><span>All pilots</span><b>{HMf(H.pilotMin)}</b></div>
+        </div>
+        {href && <a className="sec-more" href={href}>Cross-check: {H.anomalies.length ? `${H.anomalies.length} duty to check` : 'all flights matched'} ›</a>}
+      </>}
+    </div>
+  );
+}

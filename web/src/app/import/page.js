@@ -10,6 +10,7 @@ import Store from '@/lib/store';
 import { BASE, HM } from '@/lib/fmt';
 import { splitByMonth, mergeMonth, monthKey, monthLabel, prevKey } from '@/lib/months';
 import changeReport from '@/lib/changes';
+import { checkRoster } from '@/lib/checks';
 
 export default function Import() {
   const app = useApp();
@@ -26,15 +27,18 @@ export default function Import() {
       const nr = await AIMSParser.parseFile(file, `${location.origin}${BASE}/pdf.worker.min.js`);
       if (!nr.crews.length) throw new Error('No crew rows found. Is this the "Flight Details – Narrow Format" export?');
       const cur = Store.roster(sample);
-      const same = cur && cur.period.from === nr.period.from && cur.period.days === nr.period.days;
+      // a roster read by an older version of the app (times not yet converted) is not compared day by day
+      const same = cur && cur.timesBasis && cur.period.from === nr.period.from && cur.period.days === nr.period.days;
       const report = changeReport(same ? cur : null, nr, null, null, S, null);
       const mism = nr.blockMissing ? [] : nr.crews.filter(c => { const b = c.acts.reduce((s, a) => s + a.block, 0); const [h, m] = c.aimsBlock.split(':').map(Number); return b !== h * 60 + m; });
-      setState({ nr, name: file.name, report, same, mism, cur });
+      setState({ nr, name: file.name, report, same, mism, cur, checks: checkRoster(nr, cur, S) });
     } catch (e) { console.error(e); setState({ err: e.message }); }
   };
   /* Fresh start: replace everything with the new PDF, then open the new audit */
   const apply = async () => {
-    const { nr, name, report, same, cur } = state;
+    const { nr, name, report, same, cur, checks } = state;
+    const errs = checks.filter(c => c.level === 'error');
+    if (errs.length && !(await ask(`Check before loading:\n\n${errs.map(e => '• ' + e.text).join('\n')}\n\nLoad it anyway?`, 'Load anyway'))) return;
     if (cur && !(await ask(`Load ${name}?\n\nEverything stored before is erased: the old roster${Store.monthKeys().length > 1 ? 's' : ''}, swap requests and update log. The alerts, block hours, training and rosters are rebuilt, and a new audit is generated automatically (PDF downloaded and kept in the audit history).`, 'Erase and load'))) return;
     const ok = Store.replaceAll(nr, { source: name, reports: [report], summary: same ? `${report.total} change(s) vs previous version · ${nr.crews.length} pilots` : `${monthLabel(nr.period.from.slice(0, 7))} · ${nr.crews.length} pilots` });
     if (!ok) await ask('This device refused to save the roster (browser storage full or private browsing).\n\nThe new roster and its audit are used now, but they will be lost when the page is closed. Free some space (Settings → Reset all data) or leave private browsing, then load the PDF again.', 'Continue');
@@ -69,7 +73,10 @@ export default function Import() {
           {s.nr.blockMissing ? <Kpi v="—" l="Flight hours" s="not in this PDF · duty times only" /> : <Kpi v={s.mism.length || '✓'} l="Block check vs AIMS" s={s.mism.length ? 'pilot(s) differ — check before loading' : 'all totals match'} alert={s.mism.length > 0} />}
           <Kpi v={s.nr.issued || '—'} l="Issued by AIMS" s={s.nr.layout === 'daily' ? 'daily update · whole month' : 'monthly programme'} />
         </div>
-        {s.mism.length > 0 && <p className="help" style={{ color: 'var(--red)' }}>Block totals differ for: {s.mism.map(c => c.name).join(', ')}</p>}
+        <div className="checks" id="checks">
+          <b>Reader check</b>
+          {s.checks.map((c, i) => <div key={i} className={`chk ${c.level}`}><span>{c.level === 'ok' ? '✓' : c.level === 'warn' ? '!' : '✕'}</span><div>{c.text}</div></div>)}
+        </div>
         {s.same && <p className="help" style={{ margin: '0 0 8px' }}>Same period as the current roster: here is what this version changes.</p>}
         <ChangeReport r={s.report} />
         <div className="row" style={{ marginTop: 6 }}><button className="btn pri" onClick={apply}>Erase and load this roster</button><button className="btn" onClick={() => setState(null)}>Cancel</button></div>

@@ -47,9 +47,12 @@
     const period = parsePeriod(pw[0] || []) || opts.period;
     if (!period) throw new Error('Could not read the schedule period ("FROM dd/mm/yyyy TO dd/mm/yyyy").');
     const t0 = Date.parse(period.from + 'T00:00:00Z');
-    const at = (d, hhmm) => new Date(t0 + d * 864e5 + mins(hhmm) * 6e4).toISOString();
     const header = (pw[0] || []).map(w => w.text).join(' ');
     const utc = /ALL\s+Times\s+in\s+UTC/i.test(header);
+    // "ALL Times in LOCAL STATION": all Q400 stations are in Algeria (UTC+1, no summer time) -> stored as true UTC
+    const local = !utc && /ALL\s+Times\s+in\s+LOCAL/i.test(header);
+    const shift = local ? (opts.tzOffsetH ?? 1) * 36e5 : 0;
+    const at = (d, hhmm) => new Date(t0 + d * 864e5 + mins(hhmm) * 6e4 - shift).toISOString();
     const crews = [];
 
     pw.forEach((ws, pi) => {
@@ -87,10 +90,16 @@
     // daily-update layout (TAFB rows, no BLOCK row): no flight hours, and duty times (report → release) instead of STD → STA
     const daily = crews.length > 0 && crews.every(c => c.noBlockRow);
     crews.forEach(c => { delete c.noBlockRow; if (daily) c.acts.forEach(a => { a.block = 0; }); });
-    const issued = (header.match(/(\d{1,2})\s+([a-zéû]{3,4})\.?\s+(\d{4})\s+FLIGHT/i) || []);
-    return { source: opts.source || 'AIMS PDF', importedAt: new Date().toISOString(), period, timesUTC: utc, crews,
-      layout: daily ? 'daily' : 'month', blockMissing: daily, timesAreDuty: daily,
-      issued: issued[0] ? `${issued[1]} ${issued[2]} ${issued[3]}` : null };
+    // date and time the PDF was printed by AIMS ("sam. ,26 déc. 2026 ... Time : 18:29")
+    const im = header.match(/,\s*(\d{1,2})\s+([a-zéûô]{3,5})\.?\s+(\d{4})/i), tm = header.match(/Time\s*:\s*(\d{1,2}:\d{2})/i);
+    const MO = { janv: 1, jan: 1, 'févr': 2, fevr: 2, feb: 2, mars: 3, mar: 3, avr: 4, apr: 4, mai: 5, may: 5, juin: 6, jun: 6, juil: 7, jul: 7, 'août': 8, aout: 8, aug: 8, sept: 9, sep: 9, oct: 10, nov: 11, 'déc': 12, dec: 12 };
+    const mo = im && MO[im[2].toLowerCase()];
+    const issuedAt = mo ? `${im[3]}-${String(mo).padStart(2, '0')}-${im[1].padStart(2, '0')}T${(tm ? tm[1] : '00:00').padStart(5, '0')}` : null;
+    // "rpt times included": printed times are report → release (duty), not STD → STA
+    const dutyTimes = /rpt\s+times\s+included/i.test(header) || daily;
+    return { source: opts.source || 'AIMS PDF', importedAt: new Date().toISOString(), period, timesUTC: true, timesBasis: utc ? 'UTC' : local ? 'LOCAL' : 'UTC?', crews,
+      layout: daily ? 'daily' : 'month', blockMissing: daily, timesAreDuty: dutyTimes, issuedAt,
+      issued: issuedAt ? `${im[1]} ${im[2]} ${im[3]}${tm ? ' ' + tm[1] : ''}` : null };
   }
 
   /* Duty times (report → release) to flight times (STD → STA), so the FTL rules can add report/release as usual. */

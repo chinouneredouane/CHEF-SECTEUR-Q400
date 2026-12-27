@@ -1,6 +1,7 @@
 /* Reports: French sector memo (note interne), pilot schedule PDF and audit PDF.
    jsPDF is loaded only when a PDF is exported (keeps pages fast). */
 import { HM, RANK, WD, hhmm, cellInfo } from './fmt';
+import { computeHours } from './hours';
 
 /* Company logo for PDF letterheads (cached after first load, available offline) */
 let LOGO = null;
@@ -165,7 +166,9 @@ export function makeReport(ctx) {
     if (hist.length) obs.push(`${hist.length} roster update(s) recorded (${hist.filter(h => h.type === 'import').length} PDF import, ${hist.filter(h => h.type === 'swap').length} swap${hist.some(h => h.override) ? ', including override approvals' : ''}).`);
     if (swaps.length) obs.push(`Swap requests: ${swaps.filter(x => x.status === 'approved').length} approved, ${swaps.filter(x => x.status === 'rejected').length} rejected, ${swaps.filter(x => x.status === 'pending').length} pending.`);
     tr.fltI = TRN.filter(e => e.cat === 'Flight' && e.role !== 'Trainee').length;
-    return { cs, st, cp: by('CP'), fo: by('FO'), sum, avg, active, matrix, viol, obs, tr, instr, avgAll, low };
+    const watch = EV.alerts.filter(a => a.sev !== 'VIOLATION');
+    const hours = R.blockMissing ? null : computeHours(R);
+    return { cs, st, cp: by('CP'), fo: by('FO'), sum, avg, active, matrix, viol, watch, hours, obs, tr, instr, avgAll, low };
   }
   /* ---- Note interne (français administratif) ---- */
   const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
@@ -302,12 +305,15 @@ export function makeReport(ctx) {
     if (T.act.length) { head('Actions demandées'); T.act.forEach(a => { if (y > H - 22) { doc.addPage(); y = 22; } doc.setFillColor(...GREEN); doc.circle(L + 1.5, y - 1.3, 0.8, 'F'); para(a, { x: L + 5, w: TW - 5, after: 1 }); }); y += 2; }
     if ((M.remarks || '').trim()) { head('Observations'); para(M.remarks); }
     if (y > H - 58) { doc.addPage(); y = 24; }
-    para("Les éléments chiffrés détaillés figurent en annexe. Je reste à votre disposition pour tout complément d'information.");
+    const short = opts.mode === 'short';
+    para(short ? "Je reste à votre disposition pour tout complément d'information, ainsi que pour la transmission du détail chiffré." : "Les éléments chiffrés détaillés figurent en annexe. Je reste à votre disposition pour tout complément d'information.");
     para(`Veuillez agréer, ${M.to}, l'expression de mes salutations distinguées.`, { after: 6 });
     doc.setFont('times', 'italic'); doc.setFontSize(10.5); doc.setTextColor(...GREY); doc.text('Le Chef Secteur Q400', 125, y); y += 16;
     doc.setDrawColor(160); doc.setLineWidth(0.3); doc.line(125, y - 4, 185, y - 4);
     if (!/^chef secteur q400$/i.test(M.from.trim())) { doc.setFont('times', 'bold'); doc.setFontSize(11); doc.setTextColor(...INK); doc.text(pdfTxt(M.from), 125, y + 1); }
-    // annexes
+    // annexes (expanded audit only)
+    if (short) { y += 10; if (y > H - 30) { doc.addPage(); y = 22; } doc.setFont('helvetica', 'normal'); doc.setFontSize(7.3); doc.setTextColor(...GREY); doc.text(doc.splitTextToSize(pdfTxt(reglesFr()), TW), L, y); }
+    else {
     const T2 = { theme: 'plain', styles: { font: 'helvetica', fontSize: 8.2, cellPadding: { top: 1.6, bottom: 1.6, left: 2, right: 2 }, textColor: INK, lineColor: [215, 222, 232], lineWidth: { bottom: 0.15 } }, headStyles: { textColor: NAVY, fontStyle: 'bold', lineWidth: { bottom: 0.5 }, lineColor: NAVY }, margin: { left: L, right: W - RM } };
     const sub = t => { if (y > H - 40) { doc.addPage(); y = 22; } doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...NAVY); doc.text(pdfTxt(t), L, y); y += 3; };
     if (y < H - 110) { y += 18; doc.setDrawColor(...GREEN); doc.setLineWidth(0.3); doc.line(L, y - 8, RM, y - 8); } else { doc.addPage(); y = 22; }
@@ -316,20 +322,27 @@ export function makeReport(ctx) {
     sub('A. Chiffres clés');
     doc.autoTable(Object.assign({}, T2, { startY: y, head: [['', 'Pilotes', 'Total bloc', 'Moyenne', 'Maximum', 'Minimum', 'Jours service (moy.)', 'Jours repos (moy.)'].map(pdfTxt)],
       body: [['Commandants de bord', A.cp], ['Officiers pilotes de ligne', A.fo], ['Ensemble', A.cs]].map(([l, Ls]) => { const b = Ls.map(c => st[c.id].blockMin); return [l, Ls.length, hB(A.sum(Ls, 'blockMin')), hB(A.avg(Ls, 'blockMin')), hB(Math.max(...b)), hB(Math.min(...b)), dec(A.avg(Ls, 'dutyDays')), dec(A.avg(Ls, 'daysOff'))].map(pdfTxt); }) }));
-    y = doc.lastAutoTable.finalY + 9;
+    y = doc.lastAutoTable.finalY + 5;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...INK);
+    doc.text(doc.splitTextToSize(pdfTxt(A.hours ? `Heures du secteur Q400 (vols appariés CDB / OPL) : ${hC(A.hours.sectorMin)}  -  dont heures des commandants de bord : ${hC(A.hours.cpMin)}  -  heures des officiers pilotes de ligne : ${hC(A.hours.foMin)}.` : 'Heures du secteur Q400 : non communiquées dans la mise à jour reçue.'), TW), L, y);
+    y += 9;
     sub('B. Points à corriger');
     doc.autoTable(Object.assign({}, T2, { startY: y, head: [['Pilote', 'Date', 'Règle', 'Détail'].map(pdfTxt)],
       body: A.viol.length ? A.viol.map(a => [who(crew(a.crewId)), dCourt(a.day), REGLE[a.rule] || a.rule, detailFr(a) + '\n' + calcFr(a.calc)].map(pdfTxt)) : [['Néant', '', '', ''].map(pdfTxt)], columnStyles: { 3: { cellWidth: 88 } } }));
     y = doc.lastAutoTable.finalY + 9;
-    sub(`C. Activité des instructeurs ${S.instructorRole}`);
+    sub('C. Points de vigilance (à la limite ou proches de la limite)');
+    doc.autoTable(Object.assign({}, T2, { startY: y, head: [['Pilote', 'Date', 'Règle', 'Niveau', 'Détail'].map(pdfTxt)],
+      body: A.watch.length ? A.watch.map(a => [who(crew(a.crewId)), dCourt(a.day), REGLE[a.rule] || a.rule, a.sev === 'AT LIMIT' ? 'À la limite' : 'Proche', detailFr(a)].map(pdfTxt)) : [['Néant', '', '', '', ''].map(pdfTxt)], columnStyles: { 4: { cellWidth: 78 } } }));
+    y = doc.lastAutoTable.finalY + 9;
+    sub(`D. Activité des instructeurs ${S.instructorRole}`);
     doc.autoTable(Object.assign({}, T2, { startY: y, head: [['Instructeur', 'Séances simulateur', 'Vols de contrôle', 'Jours sol', 'Bloc'].map(pdfTxt)], body: A.instr.map(x => [who(x.c), x.simi, x.fi, x.gnd, hC(x.blk)]) }));
     y = doc.lastAutoTable.finalY + 9;
-    sub('D. Séances simulateur');
+    sub('E. Séances simulateur');
     doc.autoTable(Object.assign({}, T2, { startY: y, head: [['Date', 'Horaire (UTC)', 'Instructeur', 'Stagiaires', 'Équipage', 'Statut'].map(pdfTxt)],
       body: SIMS.length ? SIMS.map(x => [dCourt(x.day), `${hrC(x.start)}-${hrC(x.end)}`, x.instructors.map(q => who(crew(q.id))).join(', ') || '-', x.trainees.map(q => who(crew(q.id))).join(', ') || '-', EQUIP[x.crewType] || x.crewType, x.complete ? 'Complète' : x.issues.map(anomFr).join(', ')].map(pdfTxt)) : [['Néant', '', '', '', '', ''].map(pdfTxt)],
       didParseCell: h => { if (h.section === 'body' && h.column.index === 5 && h.cell.raw !== pdfTxt('Complète')) h.cell.styles.textColor = [190, 40, 40]; } }));
     y = doc.lastAutoTable.finalY + 9;
-    sub('E. Détail par pilote');
+    sub('F. Détail par pilote');
     doc.autoTable(Object.assign({}, T2, { startY: y, head: [['Pilote', 'Matricule', 'Bloc', 'Service', 'Vols', 'Jours service', 'Jours repos', 'Ven. repos', 'Réserves', 'SIM', 'Points'].map(pdfTxt)],
       body: A.cs.map(c => { const s = st[c.id], nv = A.viol.filter(a => a.crewId === c.id).length; return [who(c) + (isInstr(c.id) ? ' (' + S.instructorRole + ')' : ''), c.id, hB(s.blockMin), hC(s.dutyMin), s.flightDuties, s.dutyDays, s.daysOff, s.fridaysOff.length, s.sby, s.sim, nv || '-'].map(pdfTxt); }),
       styles: Object.assign({}, T2.styles, { fontSize: 7.6 }),
@@ -338,9 +351,10 @@ export function makeReport(ctx) {
     if (y > H - 25) { doc.addPage(); y = 22; }
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.3); doc.setTextColor(...GREY);
     doc.text(doc.splitTextToSize(pdfTxt(reglesFr()), TW), L, y);
+    }
     const n = doc.getNumberOfPages();
     for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setDrawColor(...GREEN); doc.setLineWidth(0.3); doc.line(L, H - 12, RM, H - 12); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...GREY); doc.text(pdfTxt(`${COMPANY}  -  Secteur Q400  -  ${M.ref}`), L, H - 7.5); doc.text(`${i} / ${n}`, RM, H - 7.5, { align: 'right' }); }
-    const name = `Note_Programme_Q400_${R.period.from.slice(0, 7)}_${(M.ref || '').replace(/[^A-Za-z0-9]+/g, '-')}.pdf`;
+    const name = `Note_Programme_Q400_${R.period.from.slice(0, 7)}_${short ? 'courte' : 'complete'}_${(M.ref || '').replace(/[^A-Za-z0-9]+/g, '-')}.pdf`;
     doc.setProperties({ title: `Note programme Q400 ${R.period.from.slice(0, 7)}`, author: `${COMPANY} - Chef Secteur Q400`, creator: 'Chef Secteur Q400' });
     if (opts.download !== false) {
       // downloaded as a file (no web link), so it can be forwarded from the phone as a PDF

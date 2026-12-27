@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useApp } from '@/components/AppContext';
-import { Kpi, Card, RankPill, Empty, download } from '@/components/ui';
+import { Kpi, Card, RankPill, Empty, download, SectorHours } from '@/components/ui';
 import computeHours from '@/lib/hours';
 import { HM, RANK, hhmm, shortName } from '@/lib/fmt';
 
@@ -29,8 +29,9 @@ export default function Hours() {
     <p className="help">Monthly totals printed by AIMS (for information): {R.crews.filter(c => c.aimsBlock !== '0:00').map(c => `${c.name} ${c.aimsBlock}`).join(' · ')}</p>
   </Card>);
   return (<>
+    <SectorHours H={H} />
     <div className="grid k4">
-      <Kpi v={HM(H.sectorMin)} l="Sector block hours" s={`each flight counted once · ${H.captainDuties} Captain duties`} />
+      <Kpi v={H.captainDuties} l="Captain duties" s="each flight counted once in the sector" />
       <Kpi v={HM(H.cpMin)} l="Captains' hours" s={`${HM(H.cpPrimaryMin)} operating + ${HM(H.cpMin - H.cpPrimaryMin)} supervision`} />
       <Kpi v={HM(H.foMin)} l="First Officers' hours" s={`${H.foDuties} F/O duties`} />
       <Kpi v={HM(H.pilotMin)} l="Total hours flown by pilots" s="Captains + First Officers" />

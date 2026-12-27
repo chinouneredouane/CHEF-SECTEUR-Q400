@@ -226,3 +226,39 @@ label.f{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--mu
 .inp{max-width:100%;min-width:0;box-sizing:border-box}
 @media (max-width:760px){.card{overflow-x:auto}.f .inp{width:100%}}
 @media (max-width:760px){.rgrid{grid-template-columns:minmax(0,1fr)!important}}
+.checks{border:1px solid var(--line2);border-radius:10px;padding:10px 12px;margin:0 0 14px;background:var(--panel2)}
+.checks b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:6px}
+.chk{display:flex;gap:8px;font-size:13px;line-height:1.4;padding:3px 0}.chk>span{width:16px;flex:none;font-weight:700;text-align:center}
+.chk.ok>span{color:var(--grn,#4caf50)}.chk.warn>span{color:var(--amber)}.chk.error>span{color:var(--red)}.chk.error{color:var(--red)}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:9px;overflow:hidden}
+.seg button{background:transparent;border:0;color:var(--muted);padding:8px 12px;font:inherit;font-size:13px;cursor:pointer}
+.seg button.on{background:var(--amber);color:#1a1400;font-weight:600}
+.sector .sec-top{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.sector .sec-l{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}.sector .sec-l span{display:block;text-transform:none;letter-spacing:0;font-size:12px;color:var(--dim,#7d8aa0);margin-top:2px}
+.sector .sec-v{font:700 30px/1 var(--mono,monospace);color:var(--amber)}
+.sector .sec-sub{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.sector .sec-sub div{display:flex;flex-direction:column;gap:2px}.sector .sec-sub span{font-size:11.5px;color:var(--muted)}.sector .sec-sub b{font:600 17px var(--mono,monospace)}
+.sector .sec-more{display:inline-block;margin-top:10px;font-size:12.5px}
+/* today's flights */
+.today{margin-bottom:14px}.today h3{flex-wrap:wrap}.today .clock{text-transform:none;letter-spacing:0;color:var(--amber);font-size:13px}
+.today-bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.fl-list{display:flex;flex-direction:column;gap:8px}
+.fl-row{border:1px solid var(--line);border-left:4px solid var(--line2);border-radius:10px;padding:9px 11px;background:var(--panel2)}
+.fl-row.air{border-left-color:#4fc3f7}.fl-row.rep{border-left-color:var(--amber)}.fl-row.lnd{border-left-color:#81c784}.fl-row.done{opacity:.6}
+.fl-head{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.fl-head b{font-size:16px}.fl-route{font-size:13px;color:var(--muted)}
+.fl-st{margin-left:auto;font-size:12px;padding:2px 8px;border-radius:20px;background:var(--panel);border:1px solid var(--line2)}
+.fl-st.air{color:#4fc3f7;border-color:#2b6f8f}.fl-st.rep{color:var(--amber)}.fl-st.lnd{color:#81c784}
+.fl-times{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;margin-top:4px}.fl-times i{font-style:normal;color:var(--dim,#7d8aa0);font-size:11px}
+.fl-prog{height:4px;background:var(--panel);border-radius:3px;margin-top:6px;overflow:hidden}.fl-prog div{height:100%;background:#4fc3f7}
+.fl-crew{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:13px}.fl-crew a{margin-right:6px}.fl-crew .find{margin-left:auto}
+.fl-crew .bad{color:var(--red)}
+@media (max-width:760px){.fl-st{margin-left:0;width:100%;text-align:left}.fl-crew .find{margin-left:0;width:100%;padding:9px}}
+/* who to call */
+.call-blk h4{margin:14px 0 6px;font-size:14px;color:var(--amber)}
+.call-grp{margin-bottom:10px}.call-t{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:4px}
+.call-none{font-size:12.5px;padding:2px 0 4px}
+.call-row{border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin-bottom:5px}.call-row.no{opacity:.8}
+.call-n{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13.5px}
+.call-tag{margin-left:auto;font-size:11px;padding:1px 7px;border-radius:12px}.call-tag.ok{background:#1f3d22;color:#8fd694}.call-tag.no{background:#3d1f1f;color:#f08a8a}
+.call-x{font-size:12.5px;color:var(--muted);margin-top:2px}
+.call-note{font-size:12px;margin-top:2px}.call-note.ok{color:#8fd694}.call-note.warn{color:var(--amber)}.call-note.no{color:#f08a8a}

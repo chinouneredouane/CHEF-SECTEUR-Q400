@@ -3,7 +3,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo } from 'react';
 import { useApp } from '@/components/AppContext';
-import { Kpi, AlertTable, ChangesTable, Card } from '@/components/ui';
+import { Kpi, AlertTable, ChangesTable, Card, SectorHours } from '@/components/ui';
+import { computeHours } from '@/lib/hours';
+import TodayFlights from '@/components/TodayFlights';
 import { HM, cellInfo } from '@/lib/fmt';
 
 const COL = { flt: 'var(--flt)', sby: 'var(--sby)', trn: 'var(--gnd)', off: 'var(--off)', oth: 'var(--line2)' };
@@ -16,6 +18,7 @@ export default function Dashboard() {
   const cnt = sev => EV.alerts.filter(a => a.sev === sev).length;
   const pend = swaps.filter(s => s.status === 'pending').length;
   const last = history[0];
+  const HRS = useMemo(() => R.blockMissing ? null : computeHours(R), [R]);
   const byB = useMemo(() => [...cs].sort((a, b) => st[b.id].blockMin - st[a.id].blockMin), [cs, st]);
   const maxB = Math.max(1, ...cs.map(c => st[c.id].blockMin));
   const cov = useMemo(() => Array.from({ length: R.period.days }, (_, d) => {
@@ -25,9 +28,11 @@ export default function Dashboard() {
   }), [cs, S, R.period.days]);
   const H = 140 / cs.length;
   return (<>
+    <TodayFlights />
+    <SectorHours H={HRS} missing={R.blockMissing} href={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/hours/`} />
     <div className="grid k4">
       <Kpi v={cs.length} l="Pilots" s={`${cs.filter(c => c.rank === 'CP').length} Captains · ${cs.filter(c => c.rank === 'FO').length} First Officers`} />
-      {R.blockMissing ? <Kpi v="—" l="Block hours" s="not in this PDF (duty times only)" /> : <Kpi v={HM(tot('blockMin'))} l="Block hours" s={`avg ${HM(tot('blockMin') / cs.length)} per pilot`} />}
+      <Kpi v={EV.alerts.filter(a => a.sev === 'VIOLATION').reduce((s, a) => s.add(a.crewId), new Set()).size} l="Pilots with a violation" s={`of ${cs.length} pilots`} href="/alerts/" />
       <Kpi v={PAIRS.length} l="Flight duties" s={`${tot('sectors')} pilot-sectors`} />
       <Kpi v={cnt('VIOLATION')} l="Violations" s={`${cnt('AT LIMIT')} at limit · ${cnt('WARNING')} warnings`} alert={cnt('VIOLATION') > 0} href="/alerts/" />
       <Kpi v={TRN.length} l="Training events" s={`${SIMS.length} SIM sessions · ${TRN.filter(e => e.cat === 'Flight' && e.role !== 'Trainee').length} check flights`} href="/training/" />
