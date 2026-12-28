@@ -45,6 +45,8 @@ export function AppProvider({ children }) {
     }).catch(() => {});
     const on = () => setOnline(navigator.onLine);
     on(); addEventListener('online', on); addEventListener('offline', on);
+    // ask the browser to keep the roster, audits and offline copy (not cleared when the phone needs space)
+    try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch (e) {}
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       // a new version was published: reload once so the latest app is used
       const hadController = !!navigator.serviceWorker.controller;
