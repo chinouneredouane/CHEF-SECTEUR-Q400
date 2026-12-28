@@ -1,0 +1,12 @@
+import fs from 'fs';
+import { FTL } from '../src/lib/rules.js';
+import { toFlightTimes } from '../src/lib/parser.js';
+import { parseMessage, rotations, candidates } from '../src/lib/planning.js';
+const S = { ...FTL.DEFAULTS };
+const R = toFlightTimes(JSON.parse(fs.readFileSync('/home/claude/tooling/dec27.json')), S);
+const rot = rotations(parseMessage(fs.readFileSync(new URL('./planning-sample.txt', import.meta.url), 'utf8'), S).legs, S)[0];
+const day = 30, roff = R.crews.filter(c => (c.codes[day] || '').startsWith('ROFF'));
+const cp = candidates(R, S, rot, 'CP'), fo = candidates(R, S, rot, 'FO');
+const proposed = new Set([...cp.list, ...fo.list].map(x => x.c.id));
+console.log('ROFF on 31 Dec:', roff.map(c => c.rank + ' ' + c.name.split(',')[0]).join(', ') || 'none');
+console.log('any ROFF pilot proposed?', roff.some(c => proposed.has(c.id)), '| listed as not called:', [...cp.noCall, ...fo.noCall].map(x => x.c.name.split(',')[0]).join(', '));

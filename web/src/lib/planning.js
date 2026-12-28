@@ -104,11 +104,12 @@ export function candidates(R, S, rot, rank, exclude = new Set()) {
   const outside = day < 0 || day >= R.period.days;
   if (day < 0 || day > R.period.days + 6) return { day, outside, unavailable: true, list: [] };
   const off = new Set(S.offCodes), leave = new Set(['CA', 'CM', 'INPV', 'TEMP', 'CONG']);
-  const list = [], onLeave = [];
+  const list = [], onLeave = [], noCall = [];
   for (const c of R.crews) {
     if (c.rank !== rank || exclude.has(c.id)) continue;
     const code = outside ? '?' : ((c.codes[day] || '').split(' ')[0]);
     if (leave.has(code)) continue;
+    if ((S.noCallCodes || ['ROFF']).includes(code)) { noCall.push({ c, code }); continue; }   // ROFF: never called
     // day after the loaded roster: a pilot on leave on the last loaded day is most likely still on leave
     const lastCode = (c.codes[R.period.days - 1] || '').split(' ')[0];
     if (outside && leave.has(lastCode)) { onLeave.push({ c, code: lastCode }); continue; }
@@ -125,7 +126,7 @@ export function candidates(R, S, rot, rank, exclude = new Set()) {
   const instr = id => (S.instructorIds || []).includes(id);
   list.forEach(x => { x.dutyDays = dutyDays(x.c.id); x.instr = instr(x.c.id); });
   list.sort((a, b) => Number(b.legal) - Number(a.legal) || a.cat - b.cat || Number(a.instr) - Number(b.instr) || a.dutyDays - b.dutyDays);
-  return { day, outside, list, onLeave };
+  return { day, outside, list, onLeave, noCall };
 }
 
 /* Put a planned rotation in a pilot's roster, so the next rotations are checked with it. */

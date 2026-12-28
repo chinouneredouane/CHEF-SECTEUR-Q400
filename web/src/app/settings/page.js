@@ -9,11 +9,11 @@ import FTL from '@/lib/rules';
 export default function Settings() {
   const { R, S, toast, ask, refresh, lock } = useApp();
   const router = useRouter();
-  const [v, setV] = useState(() => ({ ...S, offCodes: S.offCodes.join(', '), neutralCodes: S.neutralCodes.join(', '), simCodes: S.simCodes.join(', '), trainingCodes: S.trainingCodes.join(', '), medicalCodes: S.medicalCodes.join(', '), otherIgnore: S.otherIgnore.join(', ') }));
+  const [v, setV] = useState(() => ({ ...S, offCodes: S.offCodes.join(', '), neutralCodes: S.neutralCodes.join(', '), simCodes: S.simCodes.join(', '), trainingCodes: S.trainingCodes.join(', '), medicalCodes: S.medicalCodes.join(', '), otherIgnore: S.otherIgnore.join(', '), noCallCodes: (S.noCallCodes || ['ROFF']).join(', ') }));
   const set = k => e => setV(x => ({ ...x, [k]: e.target.value }));
   const num = (k, l, h) => <label key={k} className="f">{l}<input className="inp mono" type="number" step="any" value={v[k]} onChange={set(k)} />{h && <span className="help">{h}</span>}</label>;
   const list = (k, l, h, span = 2) => <label key={k} className="f" style={{ gridColumn: `span ${span}` }}>{l}<input className="inp mono" value={v[k]} onChange={set(k)} />{h && <span className="help">{h}</span>}</label>;
-  const LISTS = ['offCodes', 'neutralCodes', 'simCodes', 'trainingCodes', 'medicalCodes', 'otherIgnore'];
+  const LISTS = ['offCodes', 'neutralCodes', 'simCodes', 'trainingCodes', 'medicalCodes', 'otherIgnore', 'noCallCodes'];
   const NUMS = ['tzOffsetH', 'reportMin', 'postMin', 'dhPostMin', 'restBaseH', 'restAwayH', 'warnMarginMin', 'maxConsecDutyDays', 'restAfterExtended', 'minFridaysOff', 'fdpBaseH', 'fdpPerSectorMin', 'fdpFreeSectors', 'fdpMinH', 'duty7MaxH', 'duty28MaxH', 'block28MaxH'];
   const save = () => {
     const o = { ...Store.settings(), ...v };
@@ -38,6 +38,7 @@ export default function Settings() {
     </div></Card>
     <Card title="Roster codes" style={{ marginTop: 14 }}><div className="formgrid">
       {list('offCodes', 'Day-off codes', 'Count as days off (and for the Friday rule). TEMP = awaiting licence after qualification.')}
+      {list('noCallCodes', 'Never called', 'Captains and First Officers on these days are never proposed in Find crew or Planning.')}
       {list('neutralCodes', 'Neutral codes', 'Neither duty nor day off. Every other code counts as a duty day.')}
     </div></Card>
     <Card title="Instructors & training" style={{ marginTop: 14 }}>

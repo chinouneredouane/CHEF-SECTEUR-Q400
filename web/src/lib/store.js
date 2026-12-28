@@ -49,9 +49,10 @@ export const Store = {
       s.offCodes = [...new Set([...(s.offCodes || []), 'CA', 'CM', 'INPV'])];
       s.trainingCodes = [...new Set([...(s.trainingCodes || []), 'QTB', 'UPST', 'HAMP', 'QMS', 'CNLF', 'DIAI', 'IMEL'])];
     }
+    if ((saved.settingsV || 1) < 4) s.noCallCodes = [...new Set([...(s.noCallCodes || []), 'ROFF'])];   // v4: ROFF pilots are never called
     return s;
   },
-  saveSettings: s => set(K.settings, Object.assign({}, s, { settingsV: 3 })),
+  saveSettings: s => set(K.settings, Object.assign({}, s, { settingsV: 4 })),
   history: () => get(K.history, []),
   saveHistory: h => set(K.history, h),
   addHistory(entry) {
