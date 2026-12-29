@@ -8,6 +8,7 @@ import { useApp } from '@/components/AppContext';
 import { Card } from '@/components/ui';
 import { Store } from '@/lib/store';
 import { parseMessage, rotations, candidates, catLabel, changeBrief, withDuty } from '@/lib/planning';
+import { fmtFlight } from '@/lib/priority';
 
 const KEY = 'q400.planning';
 const two = n => String(n).padStart(2, '0');
@@ -94,17 +95,17 @@ export default function Planning() {
                 <label className="f">{label}
                   <select className="inp" value={sel ? sel.c.id : ''} onChange={e => choose(r.key, k, e.target.value)}>
                     {!C.list.length && <option value="">nobody available</option>}
-                    {C.list.map(x => <option key={x.c.id} value={x.c.id}>{x.legal ? '✓' : '✕'} {x.c.name} · {catLabel(x, C.outside)}</option>)}
+                    {C.list.map(x => <option key={x.c.id} value={x.c.id}>{x.legal ? '✓' : '✕'} {x.c.name} · {catLabel(x, C.outside)} · {fmtFlight(x.flight)} h</option>)}
                   </select>
                 </label>
                 {sel && <div className={`call-row ${sel.legal ? 'ok' : 'no'}`}>
                   <div className="call-n"><Link href={`/crew/?id=${sel.c.id}`}>{sel.c.name}</Link> <span className="mono dim">{sel.c.id}</span>{isInstr(sel.c.id) && <span className="pill tri">{S.instructorRole}</span>}<span className={`call-tag ${sel.legal ? 'ok' : 'no'}`}>{sel.legal ? 'legal' : 'check rules'}</span></div>
-                  <div className="call-x">{catLabel(sel, C.outside)} · {sel.dutyDays} duty days this month</div>
+                  <div className="call-x">{catLabel(sel, C.outside)} · flight time {fmtFlight(sel.flight)} this month · {sel.dutyDays} duty days</div>
                   {sel.notes.map((n, j) => <div key={j} className={`call-note ${n.lvl === 'ok' ? 'ok' : n.lvl === 'warn' ? 'warn' : 'no'}`}>{n.lvl === 'ok' ? '✓' : '!'} {n.t}</div>)}
                 </div>}
                 <button className="btn sm" onClick={() => setOpen(o => ({ ...o, [r.key + k]: !o[r.key + k] }))}>{open[r.key + k] ? 'Hide' : 'Show'} all {C.list.length} {label === 'Captain' ? 'Captains' : 'First Officers'}</button>
                 {open[r.key + k] && <div className="plan-all">{C.list.map(x => <div key={x.c.id} className={`plan-opt ${x.legal ? 'ok' : 'no'}`} onClick={() => choose(r.key, k, x.c.id)}>
-                  <b>{x.legal ? '✓' : '✕'} {x.c.name}</b> <span className="dim">{catLabel(x, C.outside)} · {x.dutyDays} d</span>
+                  <b>{x.legal ? '✓' : '✕'} {x.c.name}</b> <span className="dim">{catLabel(x, C.outside)} · {fmtFlight(x.flight)} h · {x.dutyDays} d</span>
                   {!x.legal && <div className="call-note no">{x.notes.filter(n => n.lvl === 'error').map(n => n.t).join(' · ')}</div>}
                 </div>)}</div>}
               </div>))}

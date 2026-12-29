@@ -1,4 +1,5 @@
 'use client';
+import { dayGroup, flightMin, fmtFlight, GROUPS } from '@/lib/priority';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useApp } from '@/components/AppContext';
@@ -82,10 +83,13 @@ function Swaps() {
       try {
         const sim = simulate(A.id, c.id, f.d1, f.d2);
         if (sig(A, sim.r.from, sim.r.to) === sig(c, sim.r.from, sim.r.to)) continue;   // same programme: nothing to swap
-        out.push({ c, sim, theirs: programme(R, c, sim.r.from, sim.r.to, false), mine: programme(R, A, sim.r.from, sim.r.to, false) });
+        // partner's situation on the swap days (best day counts) and flight time this month
+        let group = 9; for (let d = sim.r.from; d <= sim.r.to; d++) group = Math.min(group, dayGroup(c, d, S));
+        out.push({ c, sim, group, flight: flightMin(c), theirs: programme(R, c, sim.r.from, sim.r.to, false), mine: programme(R, A, sim.r.from, sim.r.to, false) });
       } catch (e) { /* not swappable */ }
     }
-    out.sort((x, y) => (x.sim.blocked.length - y.sim.blocked.length) || x.sim.newViolations - y.sim.newViolations || x.sim.newLimits - y.sim.newLimits || x.sim.added.length - y.sim.added.length || x.c.name.localeCompare(y.c.name));
+    // legal first, then EOS / Available / Standby / Rest / working, then lowest flight time
+    out.sort((x, y) => (x.sim.blocked.length - y.sim.blocked.length) || x.sim.newViolations - y.sim.newViolations || x.group - y.group || x.flight - y.flight || x.sim.newLimits - y.sim.newLimits || x.c.name.localeCompare(y.c.name));
     setCands(out); setRes(null);
   };
 
@@ -134,7 +138,7 @@ function Swaps() {
       <Card title={`All possible swaps for ${A ? A.name : ''} (${cands.filter(x => !x.sim.newViolations).length} legal of ${cands.length} pilots checked)`} style={{ marginTop: 14 }}>
         {cands.length ? <div className="scroll"><table className="t"><thead><tr><th>Swap with</th><th>{A && A.name.split(',')[0]} gives</th><th>{A && A.name.split(',')[0]} takes</th><th>Result</th><th /></tr></thead><tbody>
           {cands.map(x => (
-            <tr key={x.c.id}><td><b>{x.c.name}</b><div><RankPill rank={x.c.rank} id={x.c.id} /> <span className="dim mono">{x.c.id}</span></div></td>
+            <tr key={x.c.id}><td><b>{x.c.name}</b><div><RankPill rank={x.c.rank} id={x.c.id} /> <span className="dim mono">{x.c.id}</span></div><div className="dim" style={{ fontSize: 11.5, marginTop: 3 }}>{GROUPS[x.group] || ''} · {fmtFlight(x.flight)} h flown</div></td>
               <td className="mono" style={{ fontSize: 12 }}>{x.mine.map((l, i) => <div key={i}>{l}</div>)}</td>
               <td className="mono" style={{ fontSize: 12 }}>{x.theirs.map((l, i) => <div key={i}>{l}</div>)}</td>
               <td>{status(x.sim)}{x.sim.added.length > 0 && <div className="dim" style={{ fontSize: 11.5, marginTop: 4 }}>{x.sim.added.map(a => `${a.name.split(',')[0]}: ${a.rule}`).join(' · ')}</div>}</td>

@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useApp } from '@/components/AppContext';
+import { flightMin, fmtFlight } from '@/lib/priority';
 
 const MIN = 6e4, HOUR = 36e5;
 const two = n => String(n).padStart(2, '0');
@@ -117,29 +118,33 @@ function CallList({ f, app, idx }) {
     return { c, kind, extra, notes, legal: notes.every(n => n.ok || n.warn) };
   };
 
+  // order to call: EOS, Available (AVLB or free day), Standby, Rest day (RLH), later flight; lowest flight time first in each
   const build = rank => {
     const pool = R.crews.filter(c => c.rank === rank && !busyIds.has(c.id));
-    const sby = [], eos = [], rlh = [], late = [], noCall = [];
+    const eos = [], avl = [], sby = [], rlh = [], late = [], noCall = [];
+    const leave = ['CA', 'CM', 'INPV', 'TEMP', 'CONG'];
+    const add = (L, x, c) => L.push({ ...x, flight: flightMin(c), instr: isInstr(c.id) });
     for (const c of pool) {
       const k = code(c, idx);
+      if ((S.noCallCodes || ['ROFF']).includes(k)) { noCall.push(c); continue; }   // ROFF: never called
+      if (leave.includes(k)) continue;
       const sb = c.acts.find(a => a.kind === 'SBY' && a.day === idx);
+      if (k === 'EOS') { add(eos, info(c, 'EOS', 'EOS today'), c); continue; }
       if (sb) {
         const s = Date.parse(sb.start), e = Date.parse(sb.end);
         const covers = report >= s && report <= e, x = info(c, 'SBY', `SBY ${lt(s)}–${lt(e)} LT`, sb);
         x.notes.unshift(covers ? { ok: true, t: 'standby covers the report time' } : { ok: true, warn: true, t: report < s ? 'standby starts after the report time' : 'standby ends before the report time' });
-        sby.push({ ...x, order: covers ? 0 : 1 });
-        continue;
+        add(sby, { ...x, covers }, c); continue;
       }
-      if (k === 'EOS') { eos.push(info(c, 'EOS', 'EOS today')); continue; }
-      if ((S.noCallCodes || ['ROFF']).includes(k)) { noCall.push(c); continue; }   // ROFF: never called
-      if (k === 'RLH') { rlh.push(info(c, 'RLH', 'RLH today')); continue; }
+      const dayActs = c.acts.filter(a => (a.spanDays || [a.day]).includes(idx));
+      if (!dayActs.length && (k === 'AVLB' || k === '' || k === '/')) { add(avl, info(c, 'AVL', k === 'AVLB' ? 'AVLB today' : 'no duty today'), c); continue; }
+      if (k === 'RLH') { add(rlh, info(c, 'RLH', 'RLH today'), c); continue; }
       const later = c.acts.filter(a => a.kind === 'FLT' && !a.dh && a.day === idx && Date.parse(a.start) > f.s);
-      if (later.length) { const a = later[0]; late.push({ ...info(c, 'LATE', `flies ${a.flt} later: STD ${lt(Date.parse(a.start))} LT`), order: -Date.parse(a.start) }); }
+      if (later.length) { const a = later[0]; add(late, info(c, 'LATE', `flies ${a.flt} later: STD ${lt(Date.parse(a.start))} LT`), c); }
     }
-    sby.sort((a, b) => a.order - b.order || Number(b.legal) - Number(a.legal));
-    [eos, rlh].forEach(L => L.sort((a, b) => Number(b.legal) - Number(a.legal)));
-    late.sort((a, b) => a.order - b.order);
-    return { groups: [['1 · On standby (SBY)', sby], ['2 · On EOS', eos], ['3 · On rest day (RLH)', rlh], ['4 · On a later flight today', late]], noCall };
+    const order = (a, b) => Number(b.legal) - Number(a.legal) || Number(!!b.covers) - Number(!!a.covers) || a.flight - b.flight || Number(a.instr) - Number(b.instr);
+    [eos, avl, sby, rlh, late].forEach(L => L.sort(order));
+    return { groups: [['1 · EOS', eos], ['2 · Available (AVLB / no duty)', avl], ['3 · On standby (SBY)', sby], ['4 · On rest day (RLH)', rlh], ['5 · On a later flight today', late]], noCall };
   };
 
   const Block = ({ title, rank }) => (
@@ -149,7 +154,7 @@ function CallList({ f, app, idx }) {
           {!L.length ? <div className="dim call-none">nobody</div> : L.map(x => (
             <div key={x.c.id} className={`call-row ${x.legal ? 'ok' : 'no'}`}>
               <div className="call-n"><Link href={`/crew/?id=${x.c.id}`} onClick={() => app.setDrawer(null)}>{x.c.name}</Link> <span className="mono dim">{x.c.id}</span>{isInstr(x.c.id) && <span className="pill tri">{S.instructorRole}</span>}<span className={`call-tag ${x.legal ? 'ok' : 'no'}`}>{x.legal ? 'can be called' : 'check rules'}</span></div>
-              <div className="call-x">{x.extra}</div>
+              <div className="call-x">{x.extra} · flight time {fmtFlight(x.flight)} this month</div>
               {x.notes.map((n, i) => <div key={i} className={`call-note ${n.ok ? (n.warn ? 'warn' : 'ok') : (n.warn ? 'warn' : 'no')}`}>{n.ok && !n.warn ? '✓' : '!'} {n.t}</div>)}
             </div>))}
         </div>))}
@@ -157,7 +162,7 @@ function CallList({ f, app, idx }) {
     </div>);
 
   return (<div className="calls">
-    <p className="help" style={{ marginTop: 0 }}>Order to call: SBY, then EOS, then RLH, then pilots on a later flight. Pilots on ROFF are never called. Rest and duty-day checks use the rules in Settings, at this flight&apos;s report time. Phone numbers are not in the AIMS PDF.</p>
+    <p className="help" style={{ marginTop: 0 }}>Order to call: EOS, then Available, then Standby, then RLH, then pilots on a later flight. In each group the lowest flight time comes first. Pilots on ROFF are never called. Rest and duty-day checks use the rules in Settings, at this flight&apos;s report time. Phone numbers are not in the AIMS PDF.</p>
     <Block title="Captains" rank="CP" />
     <Block title="First Officers" rank="FO" />
   </div>);

@@ -2,6 +2,7 @@
    Every candidate is tested by inserting the new duty in his roster and running the same FTL engine as the app,
    so the proposals follow exactly the rules in Settings (rest, FDP, 7/28 days, 6+1 / 7+2 RLH, Friday off). */
 import { FTL } from './rules.js';
+import { flightMin, GROUPS, byPriority } from './priority.js';
 
 const MONTHS = { JANVIER: 1, FEVRIER: 2, FÉVRIER: 2, MARS: 3, AVRIL: 4, MAI: 5, JUIN: 6, JUILLET: 7, AOUT: 8, AOÛT: 8, SEPTEMBRE: 9, OCTOBRE: 10, NOVEMBRE: 11, DECEMBRE: 12, DÉCEMBRE: 12,
   JANUARY: 1, FEBRUARY: 2, MARCH: 3, APRIL: 4, MAY: 5, JUNE: 6, JULY: 7, AUGUST: 8, SEPTEMBER: 9, OCTOBER: 10, NOVEMBER: 11, DECEMBER: 12,
@@ -118,14 +119,15 @@ export function candidates(R, S, rot, rank, exclude = new Set()) {
     if (clash) continue;
     const sby = c.acts.find(a => a.kind === 'SBY' && Date.parse(a.start) <= rot.rep && Date.parse(a.end) >= rot.rep);
     const sameDayDuty = !outside && !sby && c.acts.some(a => a.kind !== 'SBY' && (a.spanDays || [a.day]).includes(day));
-    const cat = sby ? 1 : outside ? 2 : off.has(code) ? 3 : sameDayDuty ? 4 : 2;
+    // order: EOS, Available, Standby, Rest day, already working (see priority.js)
+    const cat = code === 'EOS' ? 1 : sby ? 3 : outside ? 2 : sameDayDuty ? 5 : (code === 'AVLB' || code === '' || code === '/') ? 2 : off.has(code) ? 4 : 5;
     const res = tryInsert(R, S, c, rot, day, outside, sby);
     list.push({ c, cat, code, sby, ...res });
   }
   const dutyDays = id => { const c = R.crews.find(x => x.id === id); return c.codes.filter(k => k && k !== '/' && !off.has(k.split(' ')[0]) && !S.neutralCodes.includes(k.split(' ')[0])).length; };
   const instr = id => (S.instructorIds || []).includes(id);
-  list.forEach(x => { x.dutyDays = dutyDays(x.c.id); x.instr = instr(x.c.id); });
-  list.sort((a, b) => Number(b.legal) - Number(a.legal) || a.cat - b.cat || Number(a.instr) - Number(b.instr) || a.dutyDays - b.dutyDays);
+  list.forEach(x => { x.dutyDays = dutyDays(x.c.id); x.instr = instr(x.c.id); x.group = x.cat; x.flight = flightMin(x.c); });
+  list.sort(byPriority);
   return { day, outside, list, onLeave, noCall };
 }
 
@@ -137,8 +139,7 @@ export function withDuty(R, crewId, rot) {
   return { ...R, crews: R.crews.map(c => { if (c.id !== crewId) return c; const codes = c.codes.slice(); if (day < codes.length) codes[day] = act.flt; return { ...c, codes, acts: [...c.acts.filter(a => !(a.kind === 'SBY' && Date.parse(a.start) <= rot.rep && Date.parse(a.end) >= rot.rep)), act] }; }) };
 }
 
-const CAT = { 1: 'On standby covering the report time', 2: 'Free day (no duty)', 3: 'Day off (RLH / rest)', 4: 'Already working that day' };
-export const catLabel = (x, outside) => outside && x.cat !== 1 ? 'Next month not loaded: day unknown' : CAT[x.cat];
+export const catLabel = (x, outside) => outside && x.cat !== 3 ? 'Next month not loaded: day unknown' : x.cat === 3 ? 'Standby covering the report time' : x.cat === 4 ? `Rest day (${x.code})` : GROUPS[x.cat];
 
 function tryInsert(R, S, c, rot, day, outside, sby) {
   const extra = outside ? day - R.period.days + 1 : 0;
@@ -203,6 +204,6 @@ export function changeBrief({ rots, picks, msgDate, sender, unread, basis }) {
 }
 
 function statusFr(x) {
-  const k = x.sby ? 'RESERVE' : x.cat === 3 ? 'REPOS (' + x.code + ')' : x.cat === 4 ? 'DEJA EN SERVICE CE JOUR' : x.code === '?' ? 'JOUR NON CHARGE' : x.code ? x.code : 'LIBRE';
-  return ` - ${k}${x.legal ? '' : ' - A VERIFIER'}`;
+  const k = x.sby ? 'RESERVE' : x.cat === 1 ? 'EOS' : x.cat === 4 ? 'REPOS (' + x.code + ')' : x.cat === 5 ? 'DEJA EN SERVICE CE JOUR' : x.code === '?' ? 'JOUR NON CHARGE' : 'DISPONIBLE';
+  return ` - ${k} - ${Math.floor(x.flight / 60)}H${String(x.flight % 60).padStart(2, '0')} DE VOL CE MOIS${x.legal ? '' : ' - A VERIFIER'}`;
 }
