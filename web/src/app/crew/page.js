@@ -20,7 +20,7 @@ function Pilot() {
     return Object.entries(p).sort((a, b) => b[1] - a[1]).slice(0, 8);
   }, [PAIRS, id]);
   if (!c) return <Empty>Pilot not found. Use the search box above.</Empty>;
-  const st = EV.stats[id], als = EV.alerts.filter(a => a.crewId === id);
+  const st = EV.stats[id], als = EV.alerts.filter(a => a.crewId === id && a.sev === 'VIOLATION');
   const days = Array.from({ length: R.period.days }, (_, i) => i);
   const pdf = () => makeReport(app).pilotPdf(id);
   return (<>
@@ -36,7 +36,7 @@ function Pilot() {
       <Kpi v={HM(st.dutyMin)} l="Duty hours" s={`report ${S.reportMin}′ / release ${S.postMin}′${S.sbyIsDuty ? ' · SBY incl.' : ''}`} />
       <Kpi v={st.dutyDays} l="Duty days" s={`${st.sby} SBY · ${st.sim} SIM · ${st.dh} DH`} />
       <Kpi v={st.daysOff} l="Days off" s={`Fridays off: ${st.fridaysOff.length ? st.fridaysOff.map(d => String(d).padStart(2, '0')).join(', ') : 'none'}`} alert={st.fridaysOff.length < S.minFridaysOff} />
-      <Kpi v={als.filter(a => a.sev === 'VIOLATION').length} l="Violations" s={`${als.length} alerts in total`} alert={als.some(a => a.sev === 'VIOLATION')} />
+      <Kpi v={als.filter(a => a.sev === 'VIOLATION').length} l="Violations" s={als.length ? 'rules not respected' : 'all rules respected'} alert={als.some(a => a.sev === 'VIOLATION')} />
     </div>
     <div className="grid g2" style={{ marginTop: 14 }}>
       <Card title="Month timeline"><div className="tl">
@@ -52,7 +52,7 @@ function Pilot() {
         })}
       </div></Card>
       <div>
-        <Card title="Alerts"><AlertTable list={als} compact /></Card>
+        <Card title="Violations">{als.length ? <AlertTable list={als} compact /> : <p className="help" style={{ margin: 0 }}>All rules respected.</p>}</Card>
         <Card title="Training this month" right={<Link className="btn sm" href={`/training/?p=${id}`}>Open</Link>} style={{ marginTop: 14 }}><TrainingTable list={TRN.filter(e => e.crewId === id)} compact /></Card>
         <Card title="Flies most with" style={{ marginTop: 14 }}>
           {partners.length ? partners.map(([pid, n]) => { const x = crew(pid); return (

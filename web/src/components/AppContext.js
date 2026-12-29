@@ -86,7 +86,8 @@ export function AppProvider({ children }) {
     const PAIRS = FTL.pairings(R);
     const PAIRIDX = new Map(PAIRS.map(p => [p.key, p]));
     const ALIDX = {};
-    for (const a of EV.alerts) { (ALIDX[a.crewId] = ALIDX[a.crewId] || {}); (ALIDX[a.crewId][a.day] = ALIDX[a.crewId][a.day] || []).push(a); }
+    // roster colours and "only pilots with alerts" follow violations only (rules respected are not flagged)
+    for (const a of EV.alerts.filter(x => x.sev === 'VIOLATION')) { (ALIDX[a.crewId] = ALIDX[a.crewId] || {}); (ALIDX[a.crewId][a.day] = ALIDX[a.crewId][a.day] || []).push(a); }
     const TRN = FTL.training(R, S);
     const SIMS = FTL.simSessions(R, S);
     const crewMap = new Map(R.crews.map(c => [c.id, c]));

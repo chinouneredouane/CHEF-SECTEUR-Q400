@@ -94,7 +94,13 @@
     const tz = S.tzOffsetH * HOUR;
     const busy = new Array(nDays).fill(null);
     for (const d of duties) {
-      for (let x = Math.floor((d.rep + tz - t0) / DAY); x <= Math.floor((d.off - 1 + tz - t0) / DAY); x++) if (x >= 0 && x < nDays) busy[x] = busy[x] || d.label;
+      const first = Math.floor((d.rep + tz - t0) / DAY);
+      for (let x = first; x <= Math.floor((d.off - 1 + tz - t0) / DAY); x++) {
+        if (x < 0 || x >= nDays) continue;
+        // a duty landing after midnight does not turn the next day into a duty day when AIMS rosters that day as RLH / off
+        if (x > first && S.offCodes.includes((c.codes[x] || '').split(' ')[0])) continue;
+        busy[x] = busy[x] || d.label;
+      }
     }
     c.codes.forEach((code, i) => {
       if (busy[i] || !code || code === '/' || code === '>') return;
@@ -116,7 +122,7 @@
         else if (n === ext) {
           const f = [...Array(need)].map((_, k) => after(k + 1));
           if (f.includes('no')) say('VIOLATION', `${n} duty days in a row not followed by ${need} RLH`, `${n} jours de service consécutifs non suivis de ${need} RLH`);
-          else if (f.includes('unknown')) say('WARNING', `${n} duty days in a row: ${need} RLH needed after day ${end + 1}, check next month`, `${n} jours de service consécutifs : ${need} RLH à prévoir en début de mois suivant`);
+          // run ending with the month: nothing broken in this roster, so no alert
         } else if (after(1) === 'no') say('VIOLATION', `${n} duty days in a row not followed by an RLH`, `${n} jours de service consécutifs non suivis d'un RLH`);
       }
       run = [];

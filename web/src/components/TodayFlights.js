@@ -114,7 +114,6 @@ function CallList({ f, app, idx }) {
     const run = runBefore(c) + 1;
     if (run === max + 1) notes.push({ ok: false, warn: true, t: `would be duty day ${run} in a row: ${S.restAfterExtended || 2} RLH needed after` });
     else if (run > max + 1) notes.push({ ok: false, t: `would be duty day ${run} in a row (rule: ${max} + 1 RLH, or ${max + 1} + ${S.restAfterExtended || 2} RLH)` });
-    else if (run === max) notes.push({ ok: true, warn: true, t: `duty day ${run} in a row: RLH needed the next day` });
     return { c, kind, extra, notes, legal: notes.every(n => n.ok || n.warn) };
   };
 

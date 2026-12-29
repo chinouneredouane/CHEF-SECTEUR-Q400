@@ -34,7 +34,7 @@ export default function Dashboard() {
       <Kpi v={cs.length} l="Pilots" s={`${cs.filter(c => c.rank === 'CP').length} Captains · ${cs.filter(c => c.rank === 'FO').length} First Officers`} />
       <Kpi v={EV.alerts.filter(a => a.sev === 'VIOLATION').reduce((s, a) => s.add(a.crewId), new Set()).size} l="Pilots with a violation" s={`of ${cs.length} pilots`} href="/alerts/" />
       <Kpi v={PAIRS.length} l="Flight duties" s={`${tot('sectors')} pilot-sectors`} />
-      <Kpi v={cnt('VIOLATION')} l="Violations" s={`${cnt('AT LIMIT')} at limit · ${cnt('WARNING')} warnings`} alert={cnt('VIOLATION') > 0} href="/alerts/" />
+      <Kpi v={cnt('VIOLATION')} l="Violations" s="rules not respected" alert={cnt('VIOLATION') > 0} href="/alerts/" />
       <Kpi v={TRN.length} l="Training events" s={`${SIMS.length} SIM sessions · ${TRN.filter(e => e.cat === 'Flight' && e.role !== 'Trainee').length} check flights`} href="/training/" />
       <Kpi v={pend} l="Swap requests" s="pending approval" href="/swaps/" />
     </div>
@@ -47,7 +47,7 @@ export default function Dashboard() {
         <div className="covx">{cov.map((_, d) => <div key={d} className={F.isFri(d) ? 'fri' : ''}>{d + 1}</div>)}</div>
         <div className="legend"><span><i style={{ background: 'var(--flt)' }} />Flying / positioning</span><span><i style={{ background: 'var(--sby)' }} />Standby</span><span><i style={{ background: 'var(--gnd)' }} />SIM / ground</span><span><i style={{ background: 'var(--off)' }} />Off</span><span style={{ color: 'var(--amber)' }}>Fridays in amber</span></div>
       </Card>
-      <Card title="Top alerts" right={<Link className="btn sm" href="/alerts/">All {EV.alerts.length}</Link>}><AlertTable list={EV.alerts.slice(0, 9)} compact /></Card>
+      <Card title="Violations" right={<Link className="btn sm" href="/alerts/">All {cnt('VIOLATION')}</Link>}>{cnt('VIOLATION') ? <AlertTable list={EV.alerts.filter(a => a.sev === 'VIOLATION').slice(0, 9)} compact /> : <p className="help" style={{ margin: 0 }}>No violation: all rules are respected.</p>}</Card>
     </div>
     <div className="grid g2" style={{ marginTop: 14 }}>
       <Card title="Block hours per pilot" right={<span className="dim mono" style={{ textTransform: 'none', letterSpacing: 0 }}>limit {S.block28MaxH} h / 28 days</span>}>
