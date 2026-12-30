@@ -2,7 +2,7 @@
    Every candidate is tested by inserting the new duty in his roster and running the same FTL engine as the app,
    so the proposals follow exactly the rules in Settings (rest, FDP, 7/28 days, 6+1 / 7+2 RLH, Friday off). */
 import { FTL } from './rules.js';
-import { flightMin, GROUPS, byPriority } from './priority.js';
+import { flightMin, GROUPS, byPriority, noFlight } from './priority.js';
 
 const MONTHS = { JANVIER: 1, FEVRIER: 2, FÉVRIER: 2, MARS: 3, AVRIL: 4, MAI: 5, JUIN: 6, JUILLET: 7, AOUT: 8, AOÛT: 8, SEPTEMBRE: 9, OCTOBRE: 10, NOVEMBRE: 11, DECEMBRE: 12, DÉCEMBRE: 12,
   JANUARY: 1, FEBRUARY: 2, MARCH: 3, APRIL: 4, MAY: 5, JUNE: 6, JULY: 7, AUGUST: 8, SEPTEMBER: 9, OCTOBER: 10, NOVEMBER: 11, DECEMBER: 12,
@@ -126,7 +126,7 @@ export function candidates(R, S, rot, rank, exclude = new Set()) {
   }
   const dutyDays = id => { const c = R.crews.find(x => x.id === id); return c.codes.filter(k => k && k !== '/' && !off.has(k.split(' ')[0]) && !S.neutralCodes.includes(k.split(' ')[0])).length; };
   const instr = id => (S.instructorIds || []).includes(id);
-  list.forEach(x => { x.dutyDays = dutyDays(x.c.id); x.instr = instr(x.c.id); x.group = x.cat; x.flight = flightMin(x.c); });
+  list.forEach(x => { x.dutyDays = dutyDays(x.c.id); x.instr = instr(x.c.id); x.group = x.cat; x.flight = flightMin(x.c); x.noFlight = noFlight(x.c); if (x.noFlight) x.notes.unshift({ lvl: 'warn', t: 'no flight this month (ground training or leave): check his line qualification' }); });
   list.sort(byPriority);
   return { day, outside, list, onLeave, noCall };
 }
@@ -169,21 +169,39 @@ function tryInsert(R, S, c, rot, day, outside, sby) {
   if (next) { const h = (Date.parse(next.start) - (next.kind === 'FLT' ? S.reportMin : 0) * MIN - rot.rel) / HOUR; notes.push({ lvl: 'ok', t: `after: ${next.kind === 'FLT' ? next.flt : next.kind} reports ${hmc(Date.parse(next.start) - (next.kind === 'FLT' ? S.reportMin : 0) * MIN)}Z · rest ${h.toFixed(1)} h` }); }
   const atWrong = prev && prev.kind === 'FLT' && prev.route[prev.route.length - 1] !== rot.from;
   const viol = added.filter(a => a.sev === 'VIOLATION'), warn = added.filter(a => a.sev !== 'VIOLATION');
+  // explicit effect on the day before and the day after (nothing already planned may be broken)
+  const tag = a => a.kind === 'FLT' ? a.flt : a.kind;
+  // when the rest after this flight runs past the end of the roster loaded, the next day cannot be checked here
+  const endLoaded = Date.parse(R.period.from + 'T00:00:00Z') + R.period.days * DAY, beyond = outside || rot.rel + S.restBaseH * HOUR > endLoaded;
+  let dBefore = { ok: true, t: 'no duty before it in the roster loaded' }, dAfter = { ok: true, warn: beyond, t: beyond ? 'the following day is not in the roster loaded: check it in AIMS' : 'no duty after it in the roster loaded' };
+  if (prev) {
+    const at = prev.kind === 'FLT' ? prev.route[prev.route.length - 1] : S.base, h = (rot.rep - rel(prev)) / HOUR, need = at === S.base ? S.restBaseH : S.restAwayH;
+    dBefore = { ok: h >= need && at === rot.from, t: at !== rot.from ? `last duty ${tag(prev)} ends at ${at}, not ${rot.from}` : `${h.toFixed(1)} h rest after ${tag(prev)} (min ${need} h)` };
+  }
+  if (next) {
+    const nRep = Date.parse(next.start) - (next.kind === 'FLT' ? S.reportMin : 0) * MIN, h = (nRep - rot.rel) / HOUR, need = rot.to === S.base ? S.restBaseH : S.restAwayH;
+    const from = next.kind === 'FLT' ? next.route[0] : S.base;
+    dAfter = { ok: h >= need && from === rot.to, t: from !== rot.to ? `next duty ${tag(next)} starts at ${from}, this flight ends at ${rot.to}` : `${h.toFixed(1)} h rest before ${tag(next)} (min ${need} h)` };
+  }
+  const runViol = viol.filter(a => a.rule === 'Consecutive duty days' || a.rule === 'Friday off' || a.rule.startsWith('Duty'));
+  if (runViol.length) dAfter = { ok: false, t: runViol.map(a => a.msg).join(' · ') };
   viol.forEach(a => notes.push({ lvl: 'error', t: a.msg }));
   warn.forEach(a => notes.push({ lvl: 'warn', t: a.msg }));
-  return { legal: !viol.length && !atWrong, viol, warn, notes };
+  return { legal: !viol.length && !atWrong && dBefore.ok && dAfter.ok, viol, warn, notes, before: dBefore, after: dAfter };
 }
 
 /* 5. The Change Brief sent back to the Planning Department (French, telex style). */
 export function changeBrief({ rots, picks, msgDate, sender, unread, basis }) {
   const dFr = iso => { const d = new Date(iso + 'T12:00:00Z'); return `${WD_FR[d.getUTCDay()].toUpperCase()} ${two(d.getUTCDate())}/${two(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`; };
   const name = c => c ? `${c.name.split(',')[0].trim().toUpperCase()} (${c.id})` : 'A DESIGNER';
-  const out = ['ATTN : PROGRAMMATION EQUIPAGES / PLANNING', 'DE   : CHEF SECTEUR Q400', `OBJET: CHANGE BRIEF - VOLS SUPPLEMENTAIRES Q400${msgDate ? ' - VOTRE MESSAGE DU ' + msgDate : ''}`, '----------------------------------------', '',
-    'SUITE A VOTRE MESSAGE, APRES VERIFICATION DU PROGRAMME EQUIPAGES ET DES LIMITATIONS (TEMPS DE SERVICE, REPOS, JOURS CONSECUTIFS), VEUILLEZ TROUVER CI-DESSOUS L\'AFFECTATION PROPOSEE :', ''];
+  const allNew = rots.length && rots.every(r => r.quick);
+  const out = ['ATTN : PROGRAMMATION EQUIPAGES / PLANNING', 'DE   : CHEF SECTEUR Q400', `OBJET: CHANGE BRIEF - ${allNew ? (rots.length > 1 ? 'NOUVEAUX VOLS' : 'NOUVEAU VOL') : 'VOLS SUPPLEMENTAIRES'} Q400${msgDate ? ' - VOTRE MESSAGE DU ' + msgDate : ''}`, '----------------------------------------', '',
+    `SUITE A VOTRE ${allNew ? 'APPEL' : 'MESSAGE'}, APRES VERIFICATION DU PROGRAMME EQUIPAGES ET DES LIMITATIONS (TEMPS DE SERVICE, REPOS, JOURS CONSECUTIFS), VEUILLEZ TROUVER CI-DESSOUS L\'AFFECTATION PROPOSEE :`, ''];
   const allMods = [];
   rots.forEach((r, i) => {
     const p = picks[r.key] || {}, cp = p.cp, fo = p.fo;
-    out.push(`${i + 1}) ${dFr(r.date)} - ${r.legs.map(l => (l.airline || '') + l.flt).join('/')} - ${r.route.join('-')}`);
+    out.push(`${i + 1}) ${dFr(r.date)} - ${r.legs.map(l => (l.airline || '') + l.flt).join('/')} - ${r.route.join('-')}${r.quick ? ' (NOUVEAU VOL)' : ''}`);
+    if (r.estimated) out.push('   HORAIRE DE RETOUR ESTIME - MERCI DE CONFIRMER.');
     r.legs.forEach(l => out.push(`   ${(l.airline || '') + l.flt}  ${l.dep}${hm(l.std)}  ${hm(l.sta)}${l.arr}`));
     out.push(`   PRESENTATION ${hm(r.rep)}Z - FIN DE SERVICE ${hm(r.rel)}Z - TSV ${dur(r.fdp)} / ${r.legs.length} ETAPES (MAX ${dur(r.fdpMax)})${r.issues.some(x => x.lvl === 'error') ? ' - NON CONFORME' : ' - CONFORME'}`);
     out.push(`   CDB : ${name(cp && cp.c)}${cp ? statusFr(cp) : ''}`);
@@ -192,7 +210,7 @@ export function changeBrief({ rots, picks, msgDate, sender, unread, basis }) {
     const aC = alt(p.cpList, cp), aF = alt(p.foList, fo);
     if (aC || aF) out.push(`   ALTERNATIVES : ${aC ? 'CDB ' + aC : ''}${aC && aF ? ' / ' : ''}${aF ? 'OPL ' + aF : ''}`);
     const warn = [cp, fo].filter(Boolean).flatMap(x => x.notes.filter(n => n.lvl !== 'ok').map(n => n.t));
-    if (p.outside) out.push('   NB : PROGRAMME DU MOIS SUIVANT NON CHARGE - AFFECTATION A CONFIRMER DANS AIMS.');
+    if (p.outside || [cp, fo].some(x => x && x.after && x.after.warn)) out.push('   NB : PROGRAMME DU MOIS SUIVANT NON CHARGE - JOUR SUIVANT A CONFIRMER DANS AIMS.');
     if (!cp || !fo || !cp.legal || !fo.legal) allMods.push(`${dFr(r.date)} ${r.legs[0].flt} : ${!cp || !fo ? (r.fdp > r.fdpMax ? "rotation non réalisable par un seul équipage en l'état (TSV dépassé) - voir modification ci-dessous" : 'aucun équipage conforme disponible - proposer un décalage horaire ou un appel de réserve') : 'équipage proposé à confirmer (' + [...new Set(warn)].slice(0, 2).join(' ; ') + ')'}.`);
     r.mods.forEach(m => allMods.push(`${dFr(r.date)} ${r.legs[0].flt} : ${m}`));
     out.push('');
@@ -206,4 +224,36 @@ export function changeBrief({ rots, picks, msgDate, sender, unread, basis }) {
 function statusFr(x) {
   const k = x.sby ? 'RESERVE' : x.cat === 1 ? 'EOS' : x.cat === 4 ? 'REPOS (' + x.code + ')' : x.cat === 5 ? 'DEJA EN SERVICE CE JOUR' : x.code === '?' ? 'JOUR NON CHARGE' : 'DISPONIBLE';
   return ` - ${k} - ${Math.floor(x.flight / 60)}H${String(x.flight % 60).padStart(2, '0')} DE VOL CE MOIS${x.legal ? '' : ' - A VERIFIER'}`;
+}
+
+/* A new flight announced by phone: date, flight number(s), route, expected departure (and return if known).
+   When the return time is not given, it is estimated from the same route already flown in the roster loaded. */
+export function quickRotation(q, R, S) {
+  const st = String(q.route || '').toUpperCase().split(/[^A-Z]+/).filter(Boolean);
+  if (st.length < 2) return { error: 'Enter the route, for example ALG-ELU-ALG' };
+  if (!q.date || !/^\d{1,2}:?\d{2}$/.test(String(q.dep || '').trim())) return { error: 'Enter the expected departure time, for example 07:30' };
+  const hhmm = t => { const m = String(t).trim().match(/^(\d{1,2}):?(\d{2})$/); return m ? (+m[1]) * HOUR + (+m[2]) * MIN : null; };
+  const shift = q.basis === 'UTC' ? 0 : (S.tzOffsetH ?? 1) * HOUR;          // times given in local time by default
+  const day0 = Date.parse(q.date + 'T00:00:00Z');
+  const std = day0 + hhmm(q.dep) - shift;
+  let sta = q.ret ? day0 + hhmm(q.ret) - shift : null, estimated = false, basedOn = null;
+  if (sta != null && sta <= std) sta += DAY;
+  const n = st.length - 1, turn = 30 * MIN;
+  if (sta == null) {
+    // same route in the roster: median STD -> STA of those duties
+    const key = st.join('-'), spans = [];
+    for (const c of R.crews) for (const a of c.acts) if (a.kind === 'FLT' && !a.dh && a.end && a.route.join('-') === key) spans.push(Date.parse(a.end) - Date.parse(a.start));
+    if (!spans.length) return { error: `Route ${key} is not in the roster loaded: enter the expected return time` };
+    spans.sort((a, b) => a - b); sta = std + spans[Math.floor(spans.length / 2)]; estimated = true; basedOn = spans.length;
+  }
+  // flight numbers: "2380" or "SF2380/2381" (missing ones numbered on)
+  const parts = String(q.flt || 'NEW').toUpperCase().split(/[\/,\s]+/).filter(Boolean);
+  const al = (parts[0].match(/^([A-Z]{2})\d/) || [])[1] || '';
+  const nums = parts.map(p => p.replace(/^[A-Z]{2}(?=\d)/, ''));
+  while (nums.length < n) { const last = nums[nums.length - 1]; nums.push(/^\d+$/.test(last) ? String(+last + 1).padStart(last.length, '0') : last); }
+  const legBlock = Math.max(20 * MIN, (sta - std - turn * (n - 1)) / n);
+  const legs = []; let t = std;
+  for (let i = 0; i < n; i++) { const e = i === n - 1 ? sta : t + legBlock; legs.push({ date: q.date, airline: al, flt: nums[i], dep: st[i], arr: st[i + 1], std: t, sta: e, block: Math.round((e - t) / MIN) }); t = e + turn; }
+  const rot = checkRotation({ date: q.date, legs }, S);
+  return { rot: { ...rot, key: `${q.date}-${nums[0]}-new`, quick: true, estimated, basedOn } };
 }

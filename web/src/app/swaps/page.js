@@ -1,5 +1,5 @@
 'use client';
-import { dayGroup, flightMin, fmtFlight, GROUPS } from '@/lib/priority';
+import { dayGroup, flightMin, fmtFlight, GROUPS, noFlight } from '@/lib/priority';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useApp } from '@/components/AppContext';
@@ -85,11 +85,11 @@ function Swaps() {
         if (sig(A, sim.r.from, sim.r.to) === sig(c, sim.r.from, sim.r.to)) continue;   // same programme: nothing to swap
         // partner's situation on the swap days (best day counts) and flight time this month
         let group = 9; for (let d = sim.r.from; d <= sim.r.to; d++) group = Math.min(group, dayGroup(c, d, S));
-        out.push({ c, sim, group, flight: flightMin(c), theirs: programme(R, c, sim.r.from, sim.r.to, false), mine: programme(R, A, sim.r.from, sim.r.to, false) });
+        out.push({ c, sim, group, flight: flightMin(c), nf: noFlight(c), theirs: programme(R, c, sim.r.from, sim.r.to, false), mine: programme(R, A, sim.r.from, sim.r.to, false) });
       } catch (e) { /* not swappable */ }
     }
     // legal first, then EOS / Available / Standby / Rest / working, then lowest flight time
-    out.sort((x, y) => (x.sim.blocked.length - y.sim.blocked.length) || x.sim.newViolations - y.sim.newViolations || x.group - y.group || x.flight - y.flight || x.sim.newLimits - y.sim.newLimits || x.c.name.localeCompare(y.c.name));
+    out.sort((x, y) => (x.sim.blocked.length - y.sim.blocked.length) || x.sim.newViolations - y.sim.newViolations || Number(!!x.nf) - Number(!!y.nf) || x.group - y.group || x.flight - y.flight || x.sim.newLimits - y.sim.newLimits || x.c.name.localeCompare(y.c.name));
     setCands(out); setRes(null);
   };
 

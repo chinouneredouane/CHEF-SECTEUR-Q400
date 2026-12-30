@@ -1,0 +1,10 @@
+import fs from 'fs';
+import { FTL } from '../src/lib/rules.js';
+import { toFlightTimes } from '../src/lib/parser.js';
+const S = { ...FTL.DEFAULTS };
+const R = toFlightTimes(JSON.parse(fs.readFileSync(process.argv[2])), S);
+const c = R.crews.find(c => c.id === process.argv[3]);
+const lt = iso => iso ? new Date(Date.parse(iso) + 36e5).toISOString().slice(5, 16).replace('T', ' ') : '—';
+console.log(c.name, c.rank, 'AIMS block', c.aimsBlock);
+c.codes.forEach((k, d) => { const acts = c.acts.filter(a => a.day === d); console.log(String(d + 1).padStart(2), new Date(Date.parse(R.period.from) + d * 864e5).toUTCString().slice(0, 3), (k || '·').padEnd(6), acts.map(a => `${a.flt || a.kind}${a.dh ? '(DH)' : ''} ${a.route.join('-')} STD ${lt(a.start)} STA ${lt(a.end)} LT`).join(' | ')); });
+console.log('\nALERTS:'); for (const a of FTL.evaluate(R, S).alerts.filter(a => a.crewId === c.id)) console.log(a.sev, '|', a.rule, '| day', a.day + 1, '|', a.msg, '|', a.calc);

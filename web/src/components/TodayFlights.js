@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useApp } from '@/components/AppContext';
-import { flightMin, fmtFlight } from '@/lib/priority';
+import { flightMin, fmtFlight, noFlight } from '@/lib/priority';
 
 const MIN = 6e4, HOUR = 36e5;
 const two = n => String(n).padStart(2, '0');
@@ -122,7 +122,7 @@ function CallList({ f, app, idx }) {
     const pool = R.crews.filter(c => c.rank === rank && !busyIds.has(c.id));
     const eos = [], avl = [], sby = [], rlh = [], late = [], noCall = [];
     const leave = ['CA', 'CM', 'INPV', 'TEMP', 'CONG'];
-    const add = (L, x, c) => L.push({ ...x, flight: flightMin(c), instr: isInstr(c.id) });
+    const add = (L, x, c) => { const nf = noFlight(c); if (nf) x.notes.unshift({ ok: true, warn: true, t: 'no flight this month: check his line qualification' }); L.push({ ...x, flight: flightMin(c), instr: isInstr(c.id), nf }); };
     for (const c of pool) {
       const k = code(c, idx);
       if ((S.noCallCodes || ['ROFF']).includes(k)) { noCall.push(c); continue; }   // ROFF: never called
@@ -141,7 +141,7 @@ function CallList({ f, app, idx }) {
       const later = c.acts.filter(a => a.kind === 'FLT' && !a.dh && a.day === idx && Date.parse(a.start) > f.s);
       if (later.length) { const a = later[0]; add(late, info(c, 'LATE', `flies ${a.flt} later: STD ${lt(Date.parse(a.start))} LT`), c); }
     }
-    const order = (a, b) => Number(b.legal) - Number(a.legal) || Number(!!b.covers) - Number(!!a.covers) || a.flight - b.flight || Number(a.instr) - Number(b.instr);
+    const order = (a, b) => Number(b.legal) - Number(a.legal) || Number(!!a.nf) - Number(!!b.nf) || Number(!!b.covers) - Number(!!a.covers) || a.flight - b.flight || Number(a.instr) - Number(b.instr);
     [eos, avl, sby, rlh, late].forEach(L => L.sort(order));
     return { groups: [['1 · EOS', eos], ['2 · Available (AVLB / no duty)', avl], ['3 · On standby (SBY)', sby], ['4 · On rest day (RLH)', rlh], ['5 · On a later flight today', late]], noCall };
   };

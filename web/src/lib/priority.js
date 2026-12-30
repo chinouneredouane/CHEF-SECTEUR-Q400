@@ -23,5 +23,8 @@ export function dayGroup(c, day, S) {
   return 5;   // training, ground duty, other codes
 }
 
-// sort: legal first, then group, then lowest flight time, then non-instructors (keep TRI/TRE for training)
-export const byPriority = (a, b) => Number(b.legal) - Number(a.legal) || a.group - b.group || a.flight - b.flight || Number(a.instr) - Number(b.instr);
+// a pilot who has not flown at all this month (training, leave) may not be released for the line: never first
+export const noFlight = c => !c.acts.some(a => a.kind === 'FLT' && !a.dh);
+
+// sort: legal first, pilots who flew this month before those who did not, then group, lowest flight time, non-instructors
+export const byPriority = (a, b) => Number(b.legal) - Number(a.legal) || Number(!!a.noFlight) - Number(!!b.noFlight) || a.group - b.group || a.flight - b.flight || Number(a.instr) - Number(b.instr);
