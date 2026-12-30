@@ -172,7 +172,7 @@ function tryInsert(R, S, c, rot, day, outside, sby) {
   // explicit effect on the day before and the day after (nothing already planned may be broken)
   const tag = a => a.kind === 'FLT' ? a.flt : a.kind;
   // when the rest after this flight runs past the end of the roster loaded, the next day cannot be checked here
-  const endLoaded = Date.parse(R.period.from + 'T00:00:00Z') + R.period.days * DAY, beyond = outside || rot.rel + S.restBaseH * HOUR > endLoaded;
+  const endLoaded = Date.parse(R.period.from + 'T00:00:00Z') + R.period.days * DAY, beyond = outside || day >= R.period.days - 1 || rot.rel + S.restBaseH * HOUR > endLoaded;   // last loaded day: the next one is unknown
   let dBefore = { ok: true, t: 'no duty before it in the roster loaded' }, dAfter = { ok: true, warn: beyond, t: beyond ? 'the following day is not in the roster loaded: check it in AIMS' : 'no duty after it in the roster loaded' };
   if (prev) {
     const at = prev.kind === 'FLT' ? prev.route[prev.route.length - 1] : S.base, h = (rot.rep - rel(prev)) / HOUR, need = at === S.base ? S.restBaseH : S.restAwayH;
