@@ -6,7 +6,6 @@ import { useApp } from '@/components/AppContext';
 import { Kpi, Card, RankPill } from '@/components/ui';
 import { TrainingTable, SimTable, CATS, CATCOL } from '@/components/training';
 import { HM, RANK } from '@/lib/fmt';
-import LineTraining from '@/components/LineTraining';
 
 function Training() {
   const { R, S, EV, TRN, SIMS, F, isInstr } = useApp();
@@ -22,7 +21,7 @@ function Training() {
   const maxD = Math.max(1, ...perDay.map(x => x.reduce((a, b) => a + b, 0)));
   const sims = p ? SIMS.filter(x => [...x.instructors, ...x.trainees].some(y => y.id === p)) : SIMS;
   return (<>
-    <LineTraining />
+    <Link href="/line-training/" className="banner" style={{ display: 'block', marginBottom: 14 }}>Line training (L / S letters, sector count, messages) has its own tab ›</Link>
     <div className="grid k4">
       <Kpi v={TRN.length} l="Training events" s={`${trainees.size} pilots as trainee`} />
       <Kpi v={SIMS.length} l="Simulator sessions" s={`${SIMS.filter(x => x.complete).length} complete (TRI + 2 trainees) · ${SIMS.filter(x => !x.complete).length} to check`} alert={SIMS.some(x => !x.complete)} />

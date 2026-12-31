@@ -30,7 +30,7 @@ export default function Dashboard() {
   }), [cs, S, R.period.days]);
   const H = 140 / cs.length;
   return (<>
-    {(LT.alerts.length > 0 || LT.issues.length > 0) && <Link href="/training/" className="banner" style={{ display: 'block', marginBottom: 14 }}>Line training: {LT.alerts.map(a => `${a.trainee.name.split(',')[0]} reaches ${LT.limit} sectors`).join(' · ')}{LT.alerts.length && LT.issues.length ? ' · ' : ''}{LT.issues.length ? `${LT.issues.length} training letter(s) to check` : ''} ›</Link>}
+    {(LT.alerts.length > 0 || LT.issues.length > 0) && <Link href="/line-training/" className="banner" style={{ display: 'block', marginBottom: 14 }}>Line training: {LT.alerts.map(a => `${a.trainee.name.split(',')[0]} reaches ${LT.limit} sectors`).join(' · ')}{LT.alerts.length && LT.issues.length ? ' · ' : ''}{LT.issues.length ? `${LT.issues.length} training letter(s) to check` : ''} ›</Link>}
     <TodayFlights />
     <SectorHours H={HRS} missing={R.blockMissing} href={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/hours/`} />
     <div className="grid k4">
