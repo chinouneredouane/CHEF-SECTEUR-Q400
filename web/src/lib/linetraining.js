@@ -22,17 +22,36 @@ export function lineTraining(R, S) {
     if (m === 'S') g.S.push({ c, a });
   }
   const issues = [], sessions = [];
-  for (const [k, g] of groups) {
-    if (!g.L.length && !g.S.length) continue;
-    const ins = g.L.filter(x => instr.has(x.c.id)), trn = g.L.filter(x => !instr.has(x.c.id));
-    // two instructors with L on the same flight: the one marked in small letter is the trainee (instructor upgrade)
-    if (!trn.length && ins.length > 1) { const small = ins.find(x => x.a.mark === 'l'); if (small) { trn.push(small); ins.splice(ins.indexOf(small), 1); } }
-    const a = g.act, marked = new Set([...g.L, ...g.S].map(x => x.c.id)), others = g.all.filter(x => !marked.has(x.c.id) && !x.a.dh);
-    const flt = { day: a.day, flt: a.flt, start: a.start, end: a.end, route: a.route, sectors: Math.max(1, a.route.length - 1) };
-    if (trn.length && !ins.length) issues.push({ lvl: 'error', day: a.day, flt: a.flt, t: `${trn.map(x => name(x.c)).join(', ')} (trainee, L) on ${a.flt} without an instructor marked L on the same flight${others.length ? ` — crew on that flight: ${others.map(x => name(x.c)).join(', ')}` : ''}` });
-    if (ins.length && !trn.length) issues.push({ lvl: 'error', day: a.day, flt: a.flt, t: `${ins.map(x => name(x.c)).join(', ')} (instructor, L) on ${a.flt} without a trainee marked L on the same flight` });
-    if (g.S.length && !g.L.length) issues.push({ lvl: 'warn', day: a.day, flt: a.flt, t: `${g.S.map(x => name(x.c)).join(', ')} (safety pilot, S) on ${a.flt} with no line training on that flight` });
-    for (const t of trn) sessions.push({ ...flt, trainee: t.c, instructor: ins[0] ? ins[0].c : null, safety: g.S.map(x => x.c), dh: t.a.dh });
+  // every L / l / S / s act, so instructors can be matched on the trainee's flight or, failing that, on the same day
+  const marked = [];
+  for (const g of groups.values()) for (const x of [...g.L, ...g.S]) marked.push({ ...x, k: key(x.a), role: (x.a.mark || '').toUpperCase() === 'S' ? 'S' : instr.has(x.c.id) ? 'I' : 'T' });
+  // two instructors with L on the same flight and no trainee: the one in small letter is the trainee (instructor upgrade)
+  for (const g of groups.values()) { const L = marked.filter(m => m.k === key(g.act) && m.role !== 'S'); if (L.length > 1 && L.every(m => m.role === 'I')) { const small = L.find(m => m.a.mark === 'l'); if (small) small.role = 'T'; } }
+  const used = new Set();
+  const fl = a => `${a.flt} ${a.route.join('-')}`;
+  for (const t of marked.filter(m => m.role === 'T')) {
+    const a = t.a, k = t.k;
+    if (a.dh) continue;   // a trainee positioning as passenger does not fly a training sector
+    const sameFlight = marked.filter(m => m.role === 'I' && m.k === k);
+    const sameDay = marked.filter(m => m.role === 'I' && m.k !== k && m.a.day === a.day && m.c.id !== t.c.id);
+    const ins = sameFlight.find(m => !m.a.dh) || sameFlight[0] || sameDay[0] || null;
+    const safety = marked.filter(m => m.role === 'S' && (m.k === k || m.a.day === a.day));
+    let note = null;
+    if (ins) {
+      used.add(ins);
+      if (ins.k !== k) { note = `${name(ins.c)} is marked L on ${fl(ins.a)} the same day; the trainee is on ${fl(a)}`; issues.push({ lvl: 'warn', day: a.day, flt: a.flt, t: `${name(t.c)} (trainee) on ${fl(a)} — instructor ${name(ins.c)} is marked L the same day on ${fl(ins.a)}: check that they fly together`, fr: `${name(t.c)} (stagiaire) est programmé sur le vol ${fl(a)} alors que son instructeur ${name(ins.c)} figure le même jour sur le vol ${fl(ins.a)}` }); }
+      else if (ins.a.dh) { note = `${name(ins.c)} is on this flight as deadhead`; issues.push({ lvl: 'warn', day: a.day, flt: a.flt, t: `${name(t.c)} (trainee) on ${fl(a)} — instructor ${name(ins.c)} is on board as deadhead only (${ins.a.route.join('-')})`, fr: `sur le vol ${fl(a)}, l'instructeur ${name(ins.c)} de ${name(t.c)} n'est programmé qu'en mise en place (${ins.a.route.join('-')})` }); }
+    } else {
+      const crew = groups.get(k).all.filter(x => x.c.id !== t.c.id && !x.a.dh).map(x => name(x.c));
+      issues.push({ lvl: 'error', day: a.day, flt: a.flt, t: `${name(t.c)} (trainee) on ${fl(a)} — no instructor marked L on that day${crew.length ? ` (crew on that flight: ${crew.join(', ')})` : ''}`, fr: `${name(t.c)} (stagiaire) est programmé sur le vol ${fl(a)} sans instructeur ce jour-là${crew.length ? ` (équipage : ${crew.join(', ')})` : ''}` });
+    }
+    safety.forEach(x => used.add(x));
+    sessions.push({ day: a.day, flt: a.flt, start: a.start, end: a.end, route: a.route, sectors: Math.max(1, a.route.length - 1), trainee: t.c, instructor: ins ? ins.c : null, instructorFlight: ins && ins.k !== k ? ins.a : null, safety: safety.map(x => x.c), note });
+  }
+  for (const m of marked) {
+    if (used.has(m) || m.role === 'T') continue;
+    if (m.role === 'I') issues.push({ lvl: 'warn', day: m.a.day, flt: m.a.flt, t: `${name(m.c)} (instructor) marked L on ${fl(m.a)}${m.a.dh ? ' (deadhead)' : ''} — no trainee marked l that day`, fr: `${name(m.c)} (instructeur) est marqué L sur le vol ${fl(m.a)} sans stagiaire ce jour-là` });
+    else issues.push({ lvl: 'warn', day: m.a.day, flt: m.a.flt, t: `${name(m.c)} (safety pilot) marked S on ${fl(m.a)} — no line training that day`, fr: `${name(m.c)} (pilote de sécurité) est marqué S sur le vol ${fl(m.a)} sans entraînement en ligne ce jour-là` });
   }
   // per trainee, in date order, with the running sector count
   const byTrainee = new Map();
@@ -59,7 +78,7 @@ const dFr = iso => { const d = new Date(Date.parse(iso) + 36e5); return `${JOURS
 const hZ = iso => iso ? new Date(iso).toISOString().slice(11, 16).replace(':', 'h') : '';
 const full = c => c ? `${c.rank === 'CP' ? 'CDB' : 'OPL'} ${c.name.replace(/,/, '').replace(/\s+/g, ' ').trim()} (${c.id})` : 'à désigner';
 // every session names its instructor (or says none is programmed) and the safety pilot when there is one
-const line = s => `- ${dFr(s.start)} : vol ${s.flt} ${s.route.join('-')} (${s.sectors} étape${s.sectors > 1 ? 's' : ''}), départ ${hZ(s.start)} TU, instructeur ${s.instructor ? full(s.instructor) : 'NON PROGRAMME - à désigner'}${s.safety.length ? `, pilote de sécurité ${full(s.safety[0])}` : ''}`;
+const line = s => `- ${dFr(s.start)} : vol ${s.flt} ${s.route.join('-')} (${s.sectors} étape${s.sectors > 1 ? 's' : ''}), départ ${hZ(s.start)} TU, instructeur ${s.instructor ? full(s.instructor) + (s.instructorFlight ? ` (programmé sur le vol ${s.instructorFlight.flt} dans AIMS - à vérifier)` : '') : 'NON PROGRAMME - à désigner'}${s.safety.length ? `, pilote de sécurité ${full(s.safety[0])}` : ''}`;
 const listFr = a => a.length < 2 ? (a[0] || '') : `${a.slice(0, -1).join(', ')} et ${a[a.length - 1]}`;
 const insList = t => listFr(t.instructors.map(full));
 const noIns = t => t.sessions.filter(s => !s.instructor);
