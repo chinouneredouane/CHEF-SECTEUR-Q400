@@ -119,7 +119,7 @@ function CallList({ f, app, idx }) {
 
   // order to call: EOS, Available (AVLB or free day), Standby, Rest day (RLH), later flight; lowest flight time first in each
   const build = rank => {
-    const pool = R.crews.filter(c => c.rank === rank && !busyIds.has(c.id));
+    const pool = R.crews.filter(c => c.rank === rank && !busyIds.has(c.id) && !c.transit);   // crew in transit (DT400, DT738) never proposed
     const eos = [], avl = [], sby = [], rlh = [], late = [], noCall = [];
     const leave = ['CA', 'CM', 'INPV', 'TEMP', 'CONG'];
     const add = (L, x, c) => { const nf = noFlight(c); if (nf) x.notes.unshift({ ok: true, warn: true, t: 'no flight this month: check his line qualification' }); L.push({ ...x, flight: flightMin(c), instr: isInstr(c.id), nf }); };
@@ -157,7 +157,8 @@ function CallList({ f, app, idx }) {
               {x.notes.map((n, i) => <div key={i} className={`call-note ${n.ok ? (n.warn ? 'warn' : 'ok') : (n.warn ? 'warn' : 'no')}`}>{n.ok && !n.warn ? '✓' : '!'} {n.t}</div>)}
             </div>))}
         </div>))}
-        {B.noCall.length > 0 && <div className="call-none dim">Not called ({(S.noCallCodes || ['ROFF']).join(', ')}): {B.noCall.map(c => c.name.split(',')[0]).join(', ')}</div>}</>)(build(rank))}
+        {B.noCall.length > 0 && <div className="call-none dim">Not called ({(S.noCallCodes || ['ROFF']).join(', ')}): {B.noCall.map(c => c.name.split(',')[0]).join(', ')}</div>}
+        {R.crews.some(c => c.rank === rank && c.transit) && <div className="call-none dim">Crew in transit, not proposed: {R.crews.filter(c => c.rank === rank && c.transit).map(c => `${c.name.split(',')[0]} (${c.transit.code})`).join(', ')}</div>}</>)(build(rank))}
     </div>);
 
   return (<div className="calls">

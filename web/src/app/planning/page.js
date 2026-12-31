@@ -114,7 +114,7 @@ export default function Planning() {
           <div className="checks" style={{ marginTop: 10 }}>
             <div className={`chk ${r.fdp > r.fdpMax ? 'error' : 'ok'}`}><span>{r.fdp > r.fdpMax ? '✕' : '✓'}</span><div>Report {z(r.rep)}Z · release {z(r.rel)}Z · FDP {dur(r.fdp)} for {r.legs.length} sectors (max {dur(r.fdpMax)}) · block {dur(r.block)}</div></div>
             {r.issues.map((x, k) => <div key={k} className={`chk ${x.lvl}`}><span>{x.lvl === 'error' ? '✕' : '!'}</span><div>{x.t}</div></div>)}
-            {cpC.noCall.length + foC.noCall.length > 0 && <div className="chk ok"><span>✓</span><div>Not proposed (ROFF, never called): {[...cpC.noCall, ...foC.noCall].map(x => x.c.name.split(',')[0]).join(', ')}</div></div>}
+            {cpC.noCall.length + foC.noCall.length > 0 && <div className="chk ok"><span>✓</span><div>Not proposed: {[...cpC.noCall, ...foC.noCall].map(x => `${x.c.name.split(',')[0]} (${x.code === 'ROFF' ? 'ROFF, never called' : x.code + ', crew in transit'})`).join(', ')}</div></div>}
             {cpC.outside && <div className="chk warn"><span>!</span><div>This day is after the roster loaded: pilots are checked against the end of {R.period.from.slice(0, 7)} only. {cpC.onLeave.length + foC.onLeave.length > 0 && `Left out (on leave at month end): ${[...cpC.onLeave, ...foC.onLeave].map(x => `${x.c.name.split(',')[0]} ${x.code}`).join(', ')}.`}</div></div>}
           </div>
           <div className="grid g2 plan-crew">

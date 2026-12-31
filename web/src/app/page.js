@@ -31,6 +31,10 @@ export default function Dashboard() {
   const H = 140 / cs.length;
   return (<>
     {(LT.alerts.length > 0 || LT.issues.length > 0) && <Link href="/line-training/" className="banner" style={{ display: 'block', marginBottom: 14 }}>Line training: {LT.alerts.map(a => `${a.trainee.name.split(',')[0]} reaches ${LT.limit} sectors`).join(' · ')}{LT.alerts.length && LT.issues.length ? ' · ' : ''}{LT.issues.length ? `${LT.issues.length} training point(s) to verify` : ''} ›</Link>}
+    {R.crews.some(c => c.transit) && <Card title={`Crew in transit · ${R.crews.filter(c => c.transit).length}`} style={{ marginBottom: 14 }}>
+      {R.crews.filter(c => c.transit).map(c => <div key={c.id} className="row" style={{ gap: 8, alignItems: 'center', padding: '3px 0', flexWrap: 'wrap' }}>
+        <span className="pill dt">{c.transit.code}</span><Link href={`/crew/?id=${c.id}`}>{c.rank === 'CP' ? 'CDB' : 'OPL'} {c.name}</Link><span className="dim">{c.transit.from} → {c.transit.to} · sector change · not proposed for Q400 calls</span></div>)}
+    </Card>}
     <TodayFlights />
     <SectorHours H={HRS} missing={R.blockMissing} href={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/hours/`} />
     <div className="grid k4">

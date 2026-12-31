@@ -1,3 +1,4 @@
+import { q400Only } from './transit.js';
 /* Sector block hours — every flown leg counted once, cross-checked Captain vs First Officer.
    AIMS (narrow format) prints only the first flight number of a duty, so Captain and F/O duties
    are linked by day, overlapping time and route (one route contained in the other).
@@ -8,7 +9,8 @@ const contains = (big, small) => {
   return false;
 };
 
-export function computeHours(R) {
+export function computeHours(R0) {
+  const R = q400Only(R0);   // flights printed on another fleet's line (crew in transit) are not Q400 sector hours
   // daily-update PDFs give only each pilot's monthly total: per-duty block is an estimate, so allow a margin
   const est = false;
   const same = (a, b) => est ? Math.abs(a - b) <= Math.max(20, 0.15 * Math.max(a, b)) : a === b;

@@ -276,3 +276,4 @@ textarea.brief{white-space:pre-wrap;word-break:break-word}
 .lt-head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline}.lt-count b{font-size:20px;color:var(--amber)}
 .lt-bar{height:6px;border-radius:4px;background:var(--panel);margin-top:6px;overflow:hidden}.lt-bar div{height:100%;background:var(--amber)}
 .lt-t{margin-top:8px}.lt-t tr.hit td{color:var(--amber);font-weight:600}.lt-t .bad{color:var(--red)}
+.pill.dt{background:#2b2350;color:#c8b8ff;border:1px solid #5a4aa0;margin-left:4px}

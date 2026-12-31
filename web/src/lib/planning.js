@@ -108,6 +108,7 @@ export function candidates(R, S, rot, rank, exclude = new Set()) {
   const list = [], onLeave = [], noCall = [];
   for (const c of R.crews) {
     if (c.rank !== rank || exclude.has(c.id)) continue;
+    if (c.transit) { noCall.push({ c, code: c.transit.code }); continue; }   // crew in transit: not proposed on the Q400
     const code = outside ? '?' : ((c.codes[day] || '').split(' ')[0]);
     if (leave.has(code)) continue;
     if ((S.noCallCodes || ['ROFF']).includes(code)) { noCall.push({ c, code }); continue; }   // ROFF: never called

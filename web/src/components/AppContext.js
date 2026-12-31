@@ -4,6 +4,7 @@ import FTL from '@/lib/rules';
 import Store from '@/lib/store';
 import { makeFmt, BASE } from '@/lib/fmt';
 import { toFlightTimes } from '@/lib/parser';
+import { SECTOR_TYPE, transitFor, q400Only } from '@/lib/transit';
 import { idbGet, idbSet, idbDel } from '@/lib/idb';
 const REMEMBER = 'q400.remember';
 
@@ -77,13 +78,15 @@ export function AppProvider({ children }) {
   const value = useMemo(() => {
     if (!unlocked) return { unlocked, checking, unlock, online, toast, ask };
     const S = Store.settings();
-    const R = toFlightTimes(Store.roster(sample), S);
+    const R0 = toFlightTimes(Store.roster(sample), S);
+    // crew in transit (sector change) also for a roster read before this feature existed
+    const R = R0.crews.some(c => c.type && c.type !== SECTOR_TYPE && !c.transit) ? { ...R0, crews: R0.crews.map(c => c.transit || !c.type || c.type === SECTOR_TYPE ? c : { ...c, transit: transitFor(c.type) }) } : R0;
     const base = { unlocked, unlock, lock, online, toast, ask, refresh, setDrawer, R, S, Store, sample };
     if (!R) return base;
     const PREV = toFlightTimes(Store.previous(R), S);
     const EV = FTL.evaluateWithHistory(R, PREV, S);
     const monthKeys = Store.monthKeys();
-    const PAIRS = FTL.pairings(R);
+    const PAIRS = FTL.pairings(q400Only(R));   // rotations and Today's flights: Q400 flights only
     const PAIRIDX = new Map(PAIRS.map(p => [p.key, p]));
     const ALIDX = {};
     // roster colours and "only pilots with alerts" follow violations only (rules respected are not flagged)

@@ -11,8 +11,9 @@ export function Kpi({ v, l, s, alert, href }) {
 }
 export const Sev = ({ s, children }) => <span className={`sev ${s}`}>{children || s}</span>;
 export function RankPill({ rank, id }) {
-  const { isInstr, S } = useApp();
-  return (<><span className={`pill ${rank}`}>{RANK[rank] || rank}</span>{id && isInstr(id) && <span className="pill tri">{S.instructorRole}</span>}</>);
+  const { isInstr, S, R } = useApp();
+  const tr = id && R && (R.crews.find(c => c.id === id) || {}).transit;
+  return (<><span className={`pill ${rank}`}>{RANK[rank] || rank}</span>{id && isInstr(id) && <span className="pill tri">{S.instructorRole}</span>}{tr && <span className="pill dt" title={`Crew in transit: ${tr.from} → ${tr.to}`}>{tr.code}</span>}</>);
 }
 export const Mark = ({ m, style }) => m ? <span className={`mk ${m === m.toUpperCase() ? 'up' : 'lo'}`} style={style}>{m}</span> : null;
 export const Card = ({ title, right, children, style }) => (

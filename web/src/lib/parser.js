@@ -4,6 +4,7 @@
  * x,y are the PDF text origin (y measured from the bottom) and w the item width.
  * Output: a roster object (see README "Data model").
  */
+import { annotateTransit } from './transit.js';
   const TIME = /^\d{1,2}:\d{2}$/;
   const FLT = /^\d{4}[A-Z]?$/;   // 1231D: AIMS suffix letter
   const APT = /^[A-Z]{3,4}$/;
@@ -71,7 +72,7 @@
         const tafb = blk.find(w => /^(TAFB|DHDair|DHDgrd|CREDIT)$/.test(w.text) && w.x0 < 25 && w.top > s.top + 30);
         const cut = tafb ? (blockRow && blockRow.top > tafb.top ? null : tafb.top - 1) : null;
         const left = blk.filter(w => w.x1 < firstCol + 2).sort((a, b) => (Math.round(a.top) - Math.round(b.top)) || (a.x0 - b.x0)).map(w => w.text).join(' ').replace(/_+/g, ' ');
-        const m = left.match(/ALG\s+(DH8\w)\s+(CP|FO|CC|PU|ST|SP)\s+(.*?)\s+(\d{4,6})\s+BLOCK\s*>\s*([\d:]+)/);
+        const m = left.match(/ALG\s+([A-Z][A-Z0-9]{2,3})\s+(CP|FO|CC|PU|ST|SP)\s+(.*?)\s+(\d{4,6})\s+BLOCK\s*>\s*([\d:]+)/);   // any fleet: DH8D Q400, DH8B Q200, B738…
         if (!m) return;
         const days = Array.from({ length: hdr.length }, () => []);
         blk.filter(w => w.x1 >= firstCol + 2).sort((a, b) => (Math.round(a.top) - Math.round(b.top)) || (a.x0 - b.x0)).forEach(w => {
@@ -97,6 +98,8 @@
     const issuedAt = mo ? `${im[3]}-${String(mo).padStart(2, '0')}-${im[1].padStart(2, '0')}T${(tm ? tm[1] : '00:00').padStart(5, '0')}` : null;
     // "rpt times included": printed times are report → release (duty), not STD → STA
     const dutyTimes = /rpt\s+times\s+included/i.test(header) || daily;
+    // pilots of another fleet (DH8B Q200, B738…) or listed under two fleets: crew in transit (DT400, DT738)
+    crews.splice(0, crews.length, ...annotateTransit(crews));
     return { source: opts.source || 'AIMS PDF', importedAt: new Date().toISOString(), period, timesUTC: true, timesBasis: utc ? 'UTC' : local ? 'LOCAL' : 'UTC?', crews,
       layout: daily ? 'daily' : 'month', blockMissing: daily, timesAreDuty: dutyTimes, issuedAt,
       issued: issuedAt ? `${im[1]} ${im[2]} ${im[3]}${tm ? ' ' + tm[1] : ''}` : null };

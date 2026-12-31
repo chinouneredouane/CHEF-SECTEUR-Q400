@@ -80,6 +80,7 @@ function Swaps() {
     const sig = (c, from, to) => { const parts = []; for (let d = from; d <= to; d++) parts.push(c.codes[d] + '|' + c.acts.filter(x => x.day === d).map(x => (x.flt || x.kind) + x.start).join(',')); return parts.join(';'); };
     const out = [];
     for (const c of sameGroup(A)) {
+      if (c.transit) continue;   // crew in transit (sector change) are not swap partners on the Q400
       try {
         const sim = simulate(A.id, c.id, f.d1, f.d2);
         if (sig(A, sim.r.from, sim.r.to) === sig(c, sim.r.from, sim.r.to)) continue;   // same programme: nothing to swap

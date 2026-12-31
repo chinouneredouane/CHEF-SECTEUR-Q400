@@ -139,7 +139,7 @@ export function makeReport(ctx) {
 
   function auditData() {
     const cs = R.crews, st = EV.stats;
-    const by = r => cs.filter(c => c.rank === r);
+    const by = r => cs.filter(c => c.rank === r && !c.transit);   // crew in transit are not part of the Q400 averages
     const sum = (list, k) => list.reduce((s, c) => s + st[c.id][k], 0);
     const avg = (list, k) => list.length ? sum(list, k) / list.length : 0;
     const active = cs.filter(c => st[c.id].flightDuties > 0);
@@ -212,7 +212,7 @@ export function makeReport(ctx) {
     const st = A.st, cs = A.cs, cps = A.cp, fos = A.fo;
     const tri = cps.filter(c => isInstr(c.id));
     const P = [];
-    P.push(`J'ai l'honneur de vous transmettre ci-après l'analyse du programme des équipages Q400 pour la période de ${periodeFr()}. Ce programme concerne ${cs.length} pilotes : ${plFr(cps.length, 'commandant de bord', 'commandants de bord')}${tri.length ? `, dont ${tri.length} qualifiés ${S.instructorRole}` : ''}, et ${plFr(fos.length, 'officier pilote de ligne', 'officiers pilotes de ligne')}.`);
+    P.push(`J'ai l'honneur de vous transmettre ci-après l'analyse du programme des équipages Q400 pour la période de ${periodeFr()}. Ce programme concerne ${cs.length} pilotes : ${plFr(cps.length, 'commandant de bord', 'commandants de bord')}${tri.length ? `, dont ${tri.length} qualifiés ${S.instructorRole}` : ''}, et ${plFr(fos.length, 'officier pilote de ligne', 'officiers pilotes de ligne')}${cs.some(c => c.transit) ? `, ainsi que ${plFr(cs.filter(c => c.transit).length, 'pilote en transit de secteur', 'pilotes en transit de secteur')}` : ''}.`);
     // activité
     const byB = [...A.active].sort((a, b) => st[b.id].blockMin - st[a.id].blockMin);
     const tempDays = c => c.codes.filter(x => (x || '').split(' ')[0] === 'TEMP').length;
@@ -228,6 +228,13 @@ export function makeReport(ctx) {
     if (R.blockMissing) P.push(`La mise à jour transmise par la programmation ne comporte pas les heures de vol : seuls les horaires de service y figurent. L'analyse des heures bloc sera établie dès réception d'un programme les mentionnant.`);
     else P.push(`Le programme totalise environ ${grosH(A.sum(cs, 'blockMin'))} heures bloc réparties sur ${PAIRS.length} services de vol. La moyenne s'établit à ${hFr(A.avg(cps, 'blockMin'))} pour les commandants de bord et à ${hFr(A.avg(fos, 'blockMin'))} pour les officiers pilotes de ligne. Les pilotes les plus sollicités sont ${etList(byB.slice(0, 3).map(c => `${le(c)} (${hFr(st[c.id].blockMin)})`))}, valeurs inférieures à la limite de ${S.block28MaxH} heures sur 28 jours.${lowTxt.length ? ` Une activité de vol réduite est relevée pour ${etList(lowTxt)}.` : ''}`);
     const temps = cs.filter(c => tempDays(c) > 0);
+    // crew in transit (sector change): DT400 into the Q400, DT738 towards the B737-800
+    const trs = cs.filter(c => c.transit);
+    if (trs.length) {
+      const g = {}; trs.forEach(c => { (g[c.transit.code] = g[c.transit.code] || { tr: c.transit, L: [] }).L.push(c); });
+      const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
+      P.push(cap(`${Object.values(g).map(({ tr, L }) => `${etList(L.map(c => le(c)))} ${L.length > 1 ? 'sont programmés' : 'est programmé'} en changement de secteur (${tr.code} : ${tr.from} vers ${tr.to})`).join(' ; ')}. ${trs.length > 1 ? 'Ces pilotes ne sont pas proposés' : "Ce pilote n'est pas proposé"} pour les appels et permutations Q400, et leurs vols effectués sur un autre type ne sont pas comptés dans les heures du secteur Q400.`));
+    }
     if (temps.length === 1) P.push(`${Le(temps[0])} totalise ${plFr(tempDays(temps[0]), 'jour', 'jours')} en position TEMP. Ces journées sont comptabilisées comme jours de repos, dans l'attente de la délivrance de la licence à l'issue de la qualification.`);
     else if (temps.length) P.push(`Les jours en position TEMP concernent ${etList(temps.map(c => `${le(c)} (${plFr(tempDays(c), 'jour', 'jours')})`))}. Ces journées sont comptabilisées comme jours de repos, dans l'attente de la délivrance de la licence à l'issue de la qualification.`);
     // repos
