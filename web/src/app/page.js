@@ -6,6 +6,7 @@ import { useApp } from '@/components/AppContext';
 import { Kpi, AlertTable, ChangesTable, Card, SectorHours } from '@/components/ui';
 import { computeHours } from '@/lib/hours';
 import TodayFlights from '@/components/TodayFlights';
+import { useLineTraining } from '@/components/LineTraining';
 import { HM, cellInfo } from '@/lib/fmt';
 
 const COL = { flt: 'var(--flt)', sby: 'var(--sby)', trn: 'var(--gnd)', off: 'var(--off)', oth: 'var(--line2)' };
@@ -18,6 +19,7 @@ export default function Dashboard() {
   const cnt = sev => EV.alerts.filter(a => a.sev === sev).length;
   const pend = swaps.filter(s => s.status === 'pending').length;
   const last = history[0];
+  const LT = useLineTraining();
   const HRS = useMemo(() => R.blockMissing ? null : computeHours(R), [R]);
   const byB = useMemo(() => [...cs].sort((a, b) => st[b.id].blockMin - st[a.id].blockMin), [cs, st]);
   const maxB = Math.max(1, ...cs.map(c => st[c.id].blockMin));
@@ -28,6 +30,7 @@ export default function Dashboard() {
   }), [cs, S, R.period.days]);
   const H = 140 / cs.length;
   return (<>
+    {(LT.alerts.length > 0 || LT.issues.length > 0) && <Link href="/training/" className="banner" style={{ display: 'block', marginBottom: 14 }}>Line training: {LT.alerts.map(a => `${a.trainee.name.split(',')[0]} reaches ${LT.limit} sectors`).join(' · ')}{LT.alerts.length && LT.issues.length ? ' · ' : ''}{LT.issues.length ? `${LT.issues.length} training letter(s) to check` : ''} ›</Link>}
     <TodayFlights />
     <SectorHours H={HRS} missing={R.blockMissing} href={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/hours/`} />
     <div className="grid k4">

@@ -270,3 +270,9 @@ textarea.brief{font-size:12.5px;line-height:1.45;white-space:pre;overflow-x:auto
 @media (max-width:760px){textarea.brief{font-size:11.5px}}
 textarea.inp{width:100%;display:block;box-sizing:border-box}
 textarea.brief{white-space:pre-wrap;word-break:break-word}
+/* line training */
+.lt-list{display:flex;flex-direction:column;gap:10px}
+.lt-card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel2)}.lt-card.reached{border-color:var(--amber)}
+.lt-head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline}.lt-count b{font-size:20px;color:var(--amber)}
+.lt-bar{height:6px;border-radius:4px;background:var(--panel);margin-top:6px;overflow:hidden}.lt-bar div{height:100%;background:var(--amber)}
+.lt-t{margin-top:8px}.lt-t tr.hit td{color:var(--amber);font-weight:600}.lt-t .bad{color:var(--red)}

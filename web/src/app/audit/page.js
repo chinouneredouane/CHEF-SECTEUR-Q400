@@ -110,7 +110,11 @@ function Audit() {
         <table className="mt"><thead><tr><th>Date</th><th>Horaire (UTC)</th><th>Instructeur</th><th>Stagiaires</th><th>Équipage</th><th>Statut</th></tr></thead><tbody>
           {SIMS.map(x => <tr key={x.id}><td>{dCourt(x.day)}</td><td>{heureFr(x.start)} - {heureFr(x.end)}</td><td>{x.instructors.map(y => who(crew(y.id))).join(', ') || '—'}</td><td>{x.trainees.map(y => who(crew(y.id))).join(', ') || '—'}</td><td>{EQUIP[x.crewType] || x.crewType}</td><td className={x.complete ? '' : 'bad'}>{x.complete ? 'Complète' : x.issues.map(anomFr).join(', ')}</td></tr>)}
         </tbody></table>
-        <h3 className="annex">Annexe F - Détail par pilote</h3>
+        <h3 className="annex">Annexe F - Entraînement en ligne</h3>
+        {A.LT && A.LT.trainees.length ? <table className="mt"><thead><tr><th>Stagiaire</th><th>Date</th><th>Vol</th><th>Étapes</th><th>Cumul</th><th>Instructeur</th><th>Pilote de sécurité</th></tr></thead><tbody>
+          {A.LT.trainees.flatMap(t => t.sessions.map((x, i) => <tr key={t.trainee.id + i} style={t.reached === x ? { fontWeight: 600 } : undefined}><td>{who(t.trainee)}</td><td>{dCourt(x.day)}</td><td>{x.flt} {x.route.join('-')}</td><td>{x.sectors}</td><td>{x.total}{t.reached === x ? ` (${A.LT.limit}e étape)` : ''}</td><td>{x.instructor ? who(x.instructor) : 'aucun'}</td><td>{x.safety.length ? who(x.safety[0]) : '-'}</td></tr>))}
+        </tbody></table> : <p>Néant.</p>}
+        <h3 className="annex">Annexe G - Détail par pilote</h3>
         <table className="mt sm"><thead><tr><th>Pilote</th><th>Matricule</th><th>Bloc</th><th>Service</th><th>Vols</th><th>Jours service</th><th>Jours repos</th><th>Ven. repos</th><th>Réserves</th><th>SIM</th><th>Points</th></tr></thead><tbody>
           {A.cs.map(c => { const s = st[c.id], nv = A.viol.filter(a => a.crewId === c.id).length; return (
             <tr key={c.id}><td>{who(c)}{isInstr(c.id) && <> <span className="tr">{S.instructorRole}</span></>}</td><td>{c.id}</td><td>{hb(s.blockMin)}</td><td>{hFr(s.dutyMin)}</td><td>{s.flightDuties}</td><td>{s.dutyDays}</td><td>{s.daysOff}</td><td>{s.fridaysOff.length}</td><td>{s.sby}</td><td>{s.sim}</td><td className={nv ? 'bad' : ''}>{nv || '–'}</td></tr>); })}

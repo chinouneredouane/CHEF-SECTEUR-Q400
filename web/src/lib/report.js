@@ -2,6 +2,7 @@
    jsPDF is loaded only when a PDF is exported (keeps pages fast). */
 import { HM, RANK, WD, hhmm, cellInfo } from './fmt';
 import { computeHours } from './hours';
+import { lineTraining } from './linetraining';
 
 /* Company logo for PDF letterheads (cached after first load, available offline) */
 let LOGO = null;
@@ -168,7 +169,8 @@ export function makeReport(ctx) {
     tr.fltI = TRN.filter(e => e.cat === 'Flight' && e.role !== 'Trainee').length;
     const watch = EV.alerts.filter(a => a.sev !== 'VIOLATION');
     const hours = R.blockMissing ? null : computeHours(R);
-    return { cs, st, cp: by('CP'), fo: by('FO'), sum, avg, active, matrix, viol, watch, hours, obs, tr, instr, avgAll, low };
+    const LT = lineTraining(R, S);
+    return { cs, st, cp: by('CP'), fo: by('FO'), sum, avg, active, matrix, viol, watch, hours, LT, obs, tr, instr, avgAll, low };
   }
   /* ---- Note interne (français administratif) ---- */
   const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
@@ -257,6 +259,13 @@ export function makeReport(ctx) {
       const bad = tr.simBad.map(x => `le ${dFr(x.day)} à ${heureFr(x.start)}, ${anomFr(x.issues[0])}${x.trainees.length && !x.instructors.length ? ` (${etList(x.trainees.map(y => who(crew(y.id))))})` : x.instructors.length && !x.trainees.length ? ` (${etList(x.instructors.map(y => who(crew(y.id))))})` : ''}`);
       P.push(`Sur le plan de la formation, la période comprend ${plFr(tr.sim, 'séance de simulateur', 'séances de simulateur')}, dont ${tr.simOk} ${tr.simOk > 1 ? 'complètes' : 'complète'} (un instructeur ${S.instructorRole} et deux stagiaires), ${plFr(Math.round(tr.fltI), 'vol de contrôle', 'vols de contrôle')} et ${plFr(tr.gnd, 'journée de formation au sol', 'journées de formation au sol')}${tr.trainees ? ` ; ${plFr(tr.trainees, 'pilote est', 'pilotes sont')} en formation` : ''}.${bad.length ? ` ${bad.length > 1 ? `${bad.length} séances appellent` : 'Une séance appelle'} une vérification : ${bad.join(' ; ')}.` : ''}${busyI && (busyI.simi + busyI.fi) ? ` La charge d'instruction la plus importante revient ${au(busyI.c)} (${[busyI.simi ? plFr(busyI.simi, 'séance de simulateur', 'séances de simulateur') : '', busyI.fi ? plFr(busyI.fi, 'vol de contrôle', 'vols de contrôle') : ''].filter(Boolean).join(' et ')}).` : ''}`);
     }
+    // entraînement en ligne (lettres L / S d'AIMS)
+    if (A.LT && A.LT.trainees.length) {
+      const ltd = iso => { const d = new Date(Date.parse(iso) + 36e5); return `${d.getUTCDate()}${d.getUTCDate() === 1 ? 'er' : ''} ${['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][d.getUTCMonth()]}`; };
+      const items = A.LT.trainees.map(t => `${le(t.trainee)} (${plFr(t.sectors, 'étape', 'étapes')} à partir du ${ltd(t.start.start)}, ${t.instructors.length ? 'avec ' + etList(t.instructors.map(i => le(i))) : 'sans instructeur identifié'}${t.withSafety ? `, dont ${t.withSafety} avec pilote de sécurité` : ''}${t.reached ? ` ; ${A.LT.limit}e étape le ${ltd(t.reached.start)}` : ''})`);
+      const conf = A.LT.trainees.filter(t => t.reached);
+      P.push(`L'entraînement en ligne concerne ${etList(items)}.${conf.length ? ` ${conf.length > 1 ? 'Ces stagiaires atteignant' : 'Ce stagiaire atteignant'} ${A.LT.limit} étapes, la décision de l'instructeur sur le maintien du pilote de sécurité sera demandée.` : ''}${A.LT.issues.length ? ` Le contrôle croisé des lettres d'entraînement relève ${plFr(A.LT.issues.length, 'incohérence', 'incohérences')} : ${A.LT.issues.map(i => i.t.replace(/ \(trainee, L\)/, ' (stagiaire)').replace(/ \(instructor, L\)/, ' (instructeur)').replace(/ \(safety pilot, S\)/, ' (pilote de sécurité)').replace(' without an instructor marked L on the same flight', ' sans instructeur sur le même vol').replace(' without a trainee marked L on the same flight', ' sans stagiaire sur le même vol').replace(' with no line training on that flight', ' sans entraînement sur ce vol').replace(' — crew on that flight:', ', équipage :').replace(' on ', ' sur le vol ')).join(' ; ')}.` : ''}`);
+    }
     // mises à jour
     const hist = history, sw = swapsList.filter(x => x.status === 'approved');
     if (hist.length > 1 || sw.length) P.push(`Le programme a fait l'objet de ${plFr(hist.length, 'mise à jour', 'mises à jour')}${sw.length ? `, dont ${plFr(sw.length, 'permutation approuvée', 'permutations approuvées')}` : ''}${hist.some(h => h.override) ? ' ; certaines permutations ont été approuvées par dérogation et doivent être revues' : ''}.`);
@@ -342,7 +351,13 @@ export function makeReport(ctx) {
       body: SIMS.length ? SIMS.map(x => [dCourt(x.day), `${hrC(x.start)}-${hrC(x.end)}`, x.instructors.map(q => who(crew(q.id))).join(', ') || '-', x.trainees.map(q => who(crew(q.id))).join(', ') || '-', EQUIP[x.crewType] || x.crewType, x.complete ? 'Complète' : x.issues.map(anomFr).join(', ')].map(pdfTxt)) : [['Néant', '', '', '', '', ''].map(pdfTxt)],
       didParseCell: h => { if (h.section === 'body' && h.column.index === 5 && h.cell.raw !== pdfTxt('Complète')) h.cell.styles.textColor = [190, 40, 40]; } }));
     y = doc.lastAutoTable.finalY + 9;
-    sub('F. Détail par pilote');
+    sub('F. Entraînement en ligne');
+    { const rows = []; for (const t of (A.LT ? A.LT.trainees : [])) for (const x of t.sessions) rows.push([who(t.trainee), dCourt(x.day), `${x.flt} ${x.route.join('-')}`, x.sectors, x.total, x.instructor ? who(x.instructor) : 'aucun', x.safety.length ? who(x.safety[0]) : '-', t.reached === x ? `${A.LT.limit}e étape` : '']);
+      doc.autoTable(Object.assign({}, T2, { startY: y, head: [['Stagiaire', 'Date', 'Vol', 'Étapes', 'Cumul', 'Instructeur', 'Pilote de sécurité', 'Point'].map(pdfTxt)],
+        body: rows.length ? rows.map(r => r.map(v => pdfTxt(String(v)))) : [['Néant', '', '', '', '', '', '', ''].map(pdfTxt)],
+        didParseCell: h => { if (h.section === 'body' && ((h.column.index === 5 && h.cell.raw === 'aucun') || (h.column.index === 7 && h.cell.raw))) { h.cell.styles.textColor = [190, 40, 40]; h.cell.styles.fontStyle = 'bold'; } } }));
+      y = doc.lastAutoTable.finalY + 9; }
+    sub('G. Détail par pilote');
     doc.autoTable(Object.assign({}, T2, { startY: y, head: [['Pilote', 'Matricule', 'Bloc', 'Service', 'Vols', 'Jours service', 'Jours repos', 'Ven. repos', 'Réserves', 'SIM', 'Points'].map(pdfTxt)],
       body: A.cs.map(c => { const s = st[c.id], nv = A.viol.filter(a => a.crewId === c.id).length; return [who(c) + (isInstr(c.id) ? ' (' + S.instructorRole + ')' : ''), c.id, hB(s.blockMin), hC(s.dutyMin), s.flightDuties, s.dutyDays, s.daysOff, s.fridaysOff.length, s.sby, s.sim, nv || '-'].map(pdfTxt); }),
       styles: Object.assign({}, T2.styles, { fontSize: 7.6 }),

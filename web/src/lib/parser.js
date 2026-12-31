@@ -136,7 +136,7 @@
         if (arrival((route, end) => { carryIn = { route, end, block: blk }; })) dayCodes.push('>');
       }
       let mark = null;
-      if (/^[ICLEicle]$/.test(toks[0]) && toks.length > 1) { mark = toks[0]; toks = toks.slice(1); }
+      if (/^[ICLESicles]$/.test(toks[0]) && toks.length > 1) { mark = toks[0]; toks = toks.slice(1); }
       const own = toks.length > 1 && toks.includes('OWN');
       if (own) toks = toks.filter(t => t !== 'OWN');
       if (toks.length === 1 && toks[0] === '/') toks = [];

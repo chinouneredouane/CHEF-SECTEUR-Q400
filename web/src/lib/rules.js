@@ -13,6 +13,7 @@
     sbyIsDuty: true,          // standby counts as duty for rest and duty-day checks
     maxConsecDutyDays: 6,     // then 1 RLH; one more day allowed if followed by restAfterExtended RLH
     restAfterExtended: 2,
+    lineSafetySectors: 8,     // line training: instructor confirms keeping the safety pilot after this many sectors
     noCallCodes: ['ROFF'],   // pilots on these days are never called (Captain or First Officer)
     minFridaysOff: 1,         // per roster period
     fdpBaseH: 13, fdpPerSectorMin: 30, fdpFreeSectors: 2, fdpMinH: 9,
