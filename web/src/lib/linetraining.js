@@ -58,13 +58,20 @@ const JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 's
 const dFr = iso => { const d = new Date(Date.parse(iso) + 36e5); return `${JOURS[d.getUTCDay()]} ${d.getUTCDate()} ${MOIS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
 const hZ = iso => iso ? new Date(iso).toISOString().slice(11, 16).replace(':', 'h') : '';
 const full = c => c ? `${c.rank === 'CP' ? 'CDB' : 'OPL'} ${c.name.replace(/,/, '').replace(/\s+/g, ' ').trim()} (${c.id})` : 'à désigner';
-const line = s => `- ${dFr(s.start)} : vol ${s.flt} ${s.route.join('-')} (${s.sectors} étape${s.sectors > 1 ? 's' : ''}), départ ${hZ(s.start)} TU${s.safety.length ? `, pilote de sécurité ${full(s.safety[0])}` : ''}`;
+// every session names its instructor (or says none is programmed) and the safety pilot when there is one
+const line = s => `- ${dFr(s.start)} : vol ${s.flt} ${s.route.join('-')} (${s.sectors} étape${s.sectors > 1 ? 's' : ''}), départ ${hZ(s.start)} TU, instructeur ${s.instructor ? full(s.instructor) : 'NON PROGRAMME - à désigner'}${s.safety.length ? `, pilote de sécurité ${full(s.safety[0])}` : ''}`;
+const listFr = a => a.length < 2 ? (a[0] || '') : `${a.slice(0, -1).join(', ')} et ${a[a.length - 1]}`;
+const insList = t => listFr(t.instructors.map(full));
+const noIns = t => t.sessions.filter(s => !s.instructor);
+const noInsTxt = t => noIns(t).length ? `Attention : aucun instructeur n'est programmé sur ${noIns(t).length > 1 ? 'les vols' : 'le vol'} ${listFr(noIns(t).map(s => `${s.flt} du ${dFr(s.start)}`))} ; la programmation sera corrigée.` : '';
 
 export function msgTrainee(t, sender) {
   const s0 = t.start;
   return [`Objet : début de votre entraînement en ligne Q400`, '', `${t.trainee.rank === 'CP' ? 'Commandant' : 'Monsieur'},`, '',
-    `J'ai l'honneur de vous informer que votre entraînement en ligne sur Q400 débutera le ${dFr(s0.start)}, sur le vol ${s0.flt} ${s0.route.join('-')}, sous la supervision de l'instructeur ${full(s0.instructor)}${s0.safety.length ? `, avec ${full(s0.safety[0])} en qualité de pilote de sécurité` : ''}.`, '',
+    `J'ai l'honneur de vous informer que votre entraînement en ligne sur Q400 débutera le ${dFr(s0.start)}, sur le vol ${s0.flt} ${s0.route.join('-')}${s0.safety.length ? `, avec ${full(s0.safety[0])} en qualité de pilote de sécurité` : ''}.`,
+    t.instructors.length ? `${t.instructors.length > 1 ? 'Les instructeurs programmés avec vous sont' : "L'instructeur programmé avec vous est"} : ${insList(t)}.` : "Aucun instructeur n'est encore programmé.", '',
     `Les séances programmées à ce jour sont les suivantes :`, ...t.sessions.map(line), '',
+    ...(noInsTxt(t) ? [noInsTxt(t), ''] : []),
     `Total programmé : ${t.sectors} étape${t.sectors > 1 ? 's' : ''}. Je vous prie de vous présenter ${S_REPORT} avant chaque départ, muni de vos documents de vol et de votre dossier d'entraînement.`, '',
     `Veuillez agréer, ${t.trainee.rank === 'CP' ? 'Commandant' : 'Monsieur'}, l'expression de mes salutations distinguées.`, '', sender || 'Le Chef Secteur Q400'].join('\n');
 }
@@ -73,21 +80,27 @@ const S_REPORT = '75 minutes';
 export function msgInstructor(t, ins, sender) {
   const mine = t.sessions.filter(s => s.instructor && s.instructor.id === ins.id);
   return [`Objet : désignation instructeur - entraînement en ligne de ${full(t.trainee)}`, '', 'Commandant,', '',
-    `J'ai l'honneur de vous informer que vous êtes désigné instructeur pour l'entraînement en ligne de ${full(t.trainee)}, qui débutera le ${dFr(t.start.start)} sur le vol ${t.start.flt} ${t.start.route.join('-')}.`, '',
-    `Vos séances avec le stagiaire :`, ...mine.map(line), '',
+    `J'ai l'honneur de vous informer que vous êtes désigné instructeur pour l'entraînement en ligne de ${full(t.trainee)}, qui débutera le ${dFr(t.start.start)} sur le vol ${t.start.flt} ${t.start.route.join('-')}.`,
+    t.instructors.length > 1 ? `Cet entraînement est assuré conjointement par ${insList(t)}.` : '', '',
+    `Vos séances avec le stagiaire (${mine.reduce((x, s) => x + s.sectors, 0)} étapes) :`, ...mine.map(line), '',
+    ...(t.sessions.length > mine.length ? [`Programme complet de l'entraînement (${t.sectors} étapes) :`, ...t.sessions.map(line), ''] : []),
+    ...(noInsTxt(t) ? [noInsTxt(t), ''] : []),
     `À l'issue de ${t.limit} étapes, je vous remercie de me faire connaître votre décision quant au maintien ou non du pilote de sécurité.`, '',
-    'Veuillez agréer, Commandant, l\'expression de mes salutations distinguées.', '', sender || 'Le Chef Secteur Q400'].join('\n');
+    'Veuillez agréer, Commandant, l\'expression de mes salutations distinguées.', '', sender || 'Le Chef Secteur Q400'].filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n');
 }
 
 export function msgConfirm(t, sender) {
   const at = t.reached, next = t.after;
-  return [`Objet : ${t.trainee.name.split(',')[0].trim()} - ${t.limit} étapes d'entraînement en ligne atteintes - pilote de sécurité`, '', 'Commandant,', '',
+  return [`Objet : ${t.trainee.name.split(',')[0].trim()} - ${t.limit} étapes d'entraînement en ligne atteintes - pilote de sécurité`,
+    t.instructors.length ? `A : ${insList(t)}` : '', '', t.instructors.length > 1 ? 'Commandants,' : 'Commandant,', '',
     `Le stagiaire ${full(t.trainee)} atteindra sa ${t.limit}e étape d'entraînement en ligne le ${dFr(at.start)}, sur le vol ${at.flt} (étape ${at.limitLeg}), soit ${at.total} étapes à l'issue de cette rotation ${at.route.join('-')}.`,
     t.withSafety ? `Un pilote de sécurité a été programmé sur ${t.withSafety} des ${t.sectors} étapes prévues à ce jour.` : `Aucun pilote de sécurité n'est programmé sur les étapes prévues à ce jour.`, '',
+    `Séances effectuées ou programmées jusqu'à cette étape :`, ...t.sessions.slice(0, t.sessions.indexOf(at) + 1).map(line), '',
     next.length ? `Les prochaines séances programmées sont :\n${next.map(line).join('\n')}` : `Aucune autre séance n'est programmée à ce jour.`, '',
-    `Je vous remercie de bien vouloir me confirmer votre décision :`,
+    ...(noInsTxt(t) ? [noInsTxt(t), ''] : []),
+    `Je vous remercie de bien vouloir me confirmer ${t.instructors.length > 1 ? 'votre décision commune' : 'votre décision'} :`,
     `- maintien du pilote de sécurité pour les prochaines étapes, ou`,
     `- poursuite de l'entraînement avec le stagiaire sans pilote de sécurité.`, '',
     `Votre réponse me permettra de faire ajuster la programmation en conséquence.`, '',
-    'Veuillez agréer, Commandant, l\'expression de mes salutations distinguées.', '', sender || 'Le Chef Secteur Q400'].join('\n');
+    `Veuillez agréer, ${t.instructors.length > 1 ? 'Commandants' : 'Commandant'}, l'expression de mes salutations distinguées.`, '', sender || 'Le Chef Secteur Q400'].filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n');
 }
